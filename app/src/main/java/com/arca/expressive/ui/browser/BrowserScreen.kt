@@ -98,6 +98,7 @@ import com.arca.expressive.storage.StorageNode
 import com.arca.expressive.ui.model.AppRoute
 import com.arca.expressive.ui.model.ClipboardMode
 import com.arca.expressive.ui.model.PaneState
+import com.arca.expressive.ui.model.SearchFileType
 import com.arca.expressive.ui.model.StatusPillIcon
 import com.arca.expressive.ui.viewmodel.BrowserViewModel
 import kotlinx.coroutines.launch
@@ -153,7 +154,7 @@ fun BrowserScreen(
             activePane.hasSelection -> viewModel.clearSelection(activePaneIdx)
             searchActive -> {
                 searchActive = false
-                viewModel.updateSearchQuery("", activePaneIdx)
+                viewModel.clearSearch(activePaneIdx)
             }
             viewModel.navigateUp(activePaneIdx) -> Unit
             settings.backBehavior == BackBehavior.SWITCH_TAB && !isDualPane -> {
@@ -183,7 +184,7 @@ fun BrowserScreen(
                                 onQueryChange = { viewModel.updateSearchQuery(it, activePaneIdx) },
                                 onClose = {
                                     searchActive = false
-                                    viewModel.updateSearchQuery("", activePaneIdx)
+                                    viewModel.clearSearch(activePaneIdx)
                                 }
                             )
                         } else {
@@ -263,8 +264,17 @@ fun BrowserScreen(
                     fullPath = activePane.currentPath,
                     onSegmentClick = { seg -> viewModel.navigateBreadcrumb(seg, activePaneIdx) },
                     onRootClick = { viewModel.openStorageSwitcher() },
-                    onPathCopied = { viewModel.showMessage(it, StatusPillIcon.CHECK) }
+                    onPathCopied = { }
                 )
+
+                AnimatedVisibility(visible = searchActive || activePane.searchFileType != SearchFileType.ALL) {
+                    SearchFilterStrip(
+                        selectedType = activePane.searchFileType,
+                        recursive = activePane.searchRecursive,
+                        onSelectType = { viewModel.updateSearchFileType(it, activePaneIdx) },
+                        onToggleRecursive = { viewModel.toggleSearchRecursive(activePaneIdx) }
+                    )
+                }
             }
         },
         floatingActionButton = {
@@ -518,6 +528,7 @@ fun BrowserScreen(
                 ) {
                     ExpressiveSelectionToolbar(
                         selectedCount = activePane.selectedIds.size,
+                        isInArchive = activePane.isInArchive,
                         clipboard = clipboard,
                         onCopy = { viewModel.setClipboard(ClipboardMode.COPY, activePaneIdx) },
                         onMove = { viewModel.setClipboard(ClipboardMode.MOVE, activePaneIdx) },
@@ -529,6 +540,15 @@ fun BrowserScreen(
                         onComputeHash = {
                             activePane.selectedNodes.firstOrNull()?.let { viewModel.openFileInfoSheet(it) }
                         },
+                        onNewFolder = {
+                            newItemName = ""
+                            newItemDialogType = "FOLDER"
+                        },
+                        onNewFile = {
+                            newItemName = ""
+                            newItemDialogType = "FILE"
+                        },
+                        onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
                         onPaste = { viewModel.pasteClipboard(activePaneIdx) },
                         onClearSelection = { viewModel.clearSelection(activePaneIdx) },
                         onClearClipboard = { viewModel.clearClipboardAndSelection(activePaneIdx) },
@@ -542,18 +562,17 @@ fun BrowserScreen(
                     exit = fadeOut(tween(140)) + slideOutVertically { it / 2 }
                 ) {
                     BottomExpressivePill(
-                        currentPath = activePane.currentPath,
                         isInArchive = activePane.isInArchive,
                         searchActive = searchActive,
                         searchQuery = activePane.searchQuery,
                         matchCount = activePane.items.size,
                         onNavigateUp = { viewModel.navigateUp(activePaneIdx) },
-                        onOpenStorage = { viewModel.openStorageSwitcher() },
+                        onOpenQuickJump = { viewModel.openQuickJump() },
                         onOpenSearch = { searchActive = true },
                         onSearchQueryChange = { viewModel.updateSearchQuery(it, activePaneIdx) },
                         onCloseSearch = {
                             searchActive = false
-                            viewModel.updateSearchQuery("", activePaneIdx)
+                            viewModel.clearSearch(activePaneIdx)
                         },
                         onNewFolder = {
                             newItemName = ""

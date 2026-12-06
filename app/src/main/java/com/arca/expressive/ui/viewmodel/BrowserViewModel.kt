@@ -33,9 +33,13 @@ import com.arca.expressive.storage.StorageRepository
 import com.arca.expressive.ui.model.ActiveSheet
 import com.arca.expressive.ui.model.AppRoute
 import com.arca.expressive.ui.model.BreadcrumbSegment
+import com.arca.expressive.ui.model.CleanerGroupKind
+import com.arca.expressive.ui.model.CleanerItem
+import com.arca.expressive.ui.model.CleanerScanResult
 import com.arca.expressive.ui.model.ClipboardMode
 import com.arca.expressive.ui.model.ClipboardState
 import com.arca.expressive.ui.model.PaneState
+import com.arca.expressive.ui.model.SearchFileType
 import com.arca.expressive.ui.model.StatusPillEvent
 import com.arca.expressive.ui.model.StatusPillIcon
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -145,13 +149,22 @@ class BrowserViewModel @Inject constructor(
     private val _apkMetadata = MutableStateFlow<ApkMetadata?>(null)
     val apkMetadata: StateFlow<ApkMetadata?> = _apkMetadata.asStateFlow()
 
-    // Storage Analyzer & Duplicate Finder state
+    // Storage Analyzer, Duplicate Finder & Cleaner state
     private val _analysisResult = MutableStateFlow<StorageAnalysisNative?>(null)
     val analysisResult: StateFlow<StorageAnalysisNative?> = _analysisResult.asStateFlow()
     private val _duplicateGroups = MutableStateFlow<List<DuplicateGroupNative>>(emptyList())
     val duplicateGroups: StateFlow<List<DuplicateGroupNative>> = _duplicateGroups.asStateFlow()
     private val _isAnalyzing = MutableStateFlow(false)
     val isAnalyzing: StateFlow<Boolean> = _isAnalyzing.asStateFlow()
+
+    private val _cleanerResult = MutableStateFlow<CleanerScanResult?>(null)
+    val cleanerResult: StateFlow<CleanerScanResult?> = _cleanerResult.asStateFlow()
+    private val _isScanningCleaner = MutableStateFlow(false)
+    val isScanningCleaner: StateFlow<Boolean> = _isScanningCleaner.asStateFlow()
+
+    // Fast Navigation: Recent visited paths
+    private val _recentPaths = MutableStateFlow<List<String>>(emptyList())
+    val recentPaths: StateFlow<List<String>> = _recentPaths.asStateFlow()
 
     private var boundService: ArchiveOperationService? = null
     private val pendingQueue = ArrayDeque<ArchiveJobSpec>()
@@ -246,6 +259,10 @@ class BrowserViewModel @Inject constructor(
         _activeSheet.value = ActiveSheet.StorageSwitcher
     }
 
+    fun openQuickJump() {
+        _activeSheet.value = ActiveSheet.QuickJump
+    }
+
     fun getStorageLocations(): List<StorageLocation> = storageRepository.getAvailableStorageLocations()
 
     fun showMessage(msg: String, icon: StatusPillIcon = StatusPillIcon.INFO) {
@@ -279,7 +296,6 @@ class BrowserViewModel @Inject constructor(
             }
             withContext(Dispatchers.Main) {
                 refreshPane(paneIndex, silent = true)
-                showStatusPill("Storage rescanned", StatusPillIcon.CHECK)
             }
         }
     }
@@ -341,11 +357,34 @@ class BrowserViewModel @Inject constructor(
             }
             try {
                 val prefs = settings.value
+                val isSearching = current.searchQuery.isNotBlank() || current.searchFileType != SearchFileType.ALL
                 val rawItems = if (current.archiveContext != null) {
-                    storageRepository.listVirtualArchiveLevel(
-                        current.archiveContext,
-                        current.archiveContext.internalPrefix
-                    )
+                    if (current.searchRecursive && isSearching) {
+                        current.archiveContext.allEntries.map { ent ->
+                            StorageNode(
+                                id = "arc:${current.archiveContext.archivePath}::${ent.path}",
+                                name = ent.name,
+                                path = "${current.archiveContext.archivePath}::${ent.path}",
+                                isDirectory = ent.isDir,
+                                size = ent.size,
+                                compressedSize = ent.compressedSize,
+                                lastModifiedMillis = ent.modifiedSeconds * 1000L,
+                                backend = BackendKind.ARCHIVE_VIRTUAL,
+                                archiveContainerPath = current.archiveContext.archivePath,
+                                archiveInternalPath = ent.path,
+                                isEncrypted = ent.isEncrypted,
+                                compressionMethod = ent.method,
+                                crc32 = ent.crc32
+                            )
+                        }
+                    } else {
+                        storageRepository.listVirtualArchiveLevel(
+                            current.archiveContext,
+                            current.archiveContext.internalPrefix
+                        )
+                    }
+                } else if (current.searchRecursive && isSearching && current.safUri == null) {
+                    listDirectoryRecursive(current.currentPath, current.showHidden)
                 } else {
                     storageRepository.listDirectory(
                         path = current.currentPath,
@@ -364,15 +403,52 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
+    private suspend fun listDirectoryRecursive(rootPath: String, showHidden: Boolean): List<StorageNode> =
+        withContext(Dispatchers.IO) {
+            val results = ArrayList<StorageNode>(256)
+            val root = File(rootPath)
+            if (!root.exists() || !root.canRead()) return@withContext results
+            val stack = ArrayDeque<File>()
+            stack.addLast(root)
+            val maxItems = 4000
+            while (stack.isNotEmpty() && results.size < maxItems) {
+                val dir = stack.removeFirst()
+                val children = dir.listFiles() ?: continue
+                for (child in children) {
+                    if (results.size >= maxItems) break
+                    val hidden = child.name.startsWith(".")
+                    if (!showHidden && hidden) continue
+                    val isDir = child.isDirectory
+                    results.add(
+                        StorageNode(
+                            id = child.absolutePath,
+                            name = child.name,
+                            path = child.absolutePath,
+                            isDirectory = isDir,
+                            size = if (isDir) 0L else child.length(),
+                            lastModifiedMillis = child.lastModified(),
+                            isHidden = hidden,
+                            backend = BackendKind.POSIX
+                        )
+                    )
+                    if (isDir && !java.nio.file.Files.isSymbolicLink(child.toPath())) {
+                        stack.addLast(child)
+                    }
+                }
+            }
+            results
+        }
+
     private fun applyFilterAndSort(
         items: List<StorageNode>,
         pane: PaneState,
         foldersFirst: Boolean
     ): List<StorageNode> {
-        val q = pane.searchQuery.trim().lowercase()
+        val q = pane.searchQuery.trim()
         val filtered = items.filter { node ->
             (pane.showHidden || !node.isHidden) &&
-                (q.isEmpty() || node.name.lowercase().contains(q))
+                matchesFileType(node, pane.searchFileType) &&
+                matchesSearchQuery(node, q)
         }
         val comparator = Comparator<StorageNode> { a, b ->
             if (foldersFirst && a.isDirectory != b.isDirectory) {
@@ -392,6 +468,52 @@ class BrowserViewModel @Inject constructor(
             if (pane.sortAscending) cmp else -cmp
         }
         return filtered.sortedWith(comparator)
+    }
+
+    private fun matchesFileType(node: StorageNode, type: SearchFileType): Boolean = when (type) {
+        SearchFileType.ALL -> true
+        SearchFileType.ARCHIVES -> node.isArchive
+        SearchFileType.APKS -> node.isApk
+        SearchFileType.IMAGES -> node.isImage
+        SearchFileType.VIDEOS -> node.isVideo
+        SearchFileType.AUDIO -> node.isAudio
+        SearchFileType.DOCUMENTS -> node.isDocument
+        SearchFileType.CODE -> node.isTextOrCode
+        SearchFileType.FOLDERS -> node.isDirectory
+    }
+
+    private fun matchesSearchQuery(node: StorageNode, query: String): Boolean {
+        if (query.isEmpty()) return true
+        val nameLower = node.name.lowercase()
+        val qLower = query.lowercase()
+        if ('*' in qLower || '?' in qLower) {
+            val regexStr = buildString {
+                append('^')
+                for (ch in qLower) {
+                    when (ch) {
+                        '*' -> append(".*")
+                        '?' -> append('.')
+                        '.', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> append('\\').append(ch)
+                        else -> append(ch)
+                    }
+                }
+                append('$')
+            }
+            if (Regex(regexStr).matches(nameLower)) return true
+        }
+        val tokens = qLower.split(' ').filter { it.isNotEmpty() }
+        if (tokens.all { nameLower.contains(it) }) return true
+        // Fuzzy subsequence fallback for single-token queries
+        if (tokens.size == 1 && qLower.length >= 2) {
+            var qi = 0
+            for (ch in nameLower) {
+                if (ch == qLower[qi]) {
+                    qi++
+                    if (qi == qLower.length) return true
+                }
+            }
+        }
+        return false
     }
 
     private fun typeRank(node: StorageNode): Int = when {
@@ -418,9 +540,13 @@ class BrowserViewModel @Inject constructor(
                 safUri = safUri,
                 archiveContext = null,
                 selectedIds = emptySet(),
-                searchQuery = ""
+                searchQuery = "",
+                searchFileType = SearchFileType.ALL,
+                searchRecursive = false
             )
         }
+        val currentRecents = _recentPaths.value.filterNot { it == targetPath }
+        _recentPaths.value = (listOf(targetPath) + currentRecents).take(10)
         refreshPane(paneIndex)
     }
 
@@ -689,6 +815,23 @@ class BrowserViewModel @Inject constructor(
         refreshPane(paneIndex)
     }
 
+    fun updateSearchFileType(fileType: SearchFileType, paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(searchFileType = fileType) }
+        refreshPane(paneIndex)
+    }
+
+    fun toggleSearchRecursive(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(searchRecursive = !it.searchRecursive) }
+        refreshPane(paneIndex)
+    }
+
+    fun clearSearch(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) {
+            it.copy(searchQuery = "", searchFileType = SearchFileType.ALL, searchRecursive = false)
+        }
+        refreshPane(paneIndex)
+    }
+
     fun setSort(field: SortField, paneIndex: Int = _activePaneIndex.value) {
         updatePane(paneIndex) { pane ->
             val asc = if (pane.sortField == field) !pane.sortAscending else true
@@ -720,10 +863,6 @@ class BrowserViewModel @Inject constructor(
         val nodes = explicitNodes ?: pane.selectedNodes
         if (nodes.isEmpty()) return
         _clipboard.value = ClipboardState(mode, nodes, pane.currentPath)
-        showStatusPill(
-            "${nodes.size} item(s) ready to ${if (mode == ClipboardMode.COPY) "copy" else "move"}",
-            StatusPillIcon.CHECK
-        )
     }
 
     fun clearClipboardAndSelection(paneIndex: Int = _activePaneIndex.value) {
@@ -757,10 +896,6 @@ class BrowserViewModel @Inject constructor(
                 move = clip.mode == ClipboardMode.MOVE,
                 bufferSizeBytes = settings.value.ioBufferSizeKb * 1024
             )
-        )
-        showStatusPill(
-            if (clip.mode == ClipboardMode.MOVE) "Moved ${clip.items.size} item(s)" else "Copied ${clip.items.size} item(s)",
-            StatusPillIcon.CHECK
         )
         _clipboard.value = null
         clearSelection(targetPaneIndex)
@@ -1031,7 +1166,7 @@ class BrowserViewModel @Inject constructor(
                 File(node.path)
             )
         }.getOrNull() ?: return
-        val mimeType = context.contentResolver.getType(uri) ?: "*/*"
+        val mimeType = context.contentResolver.getType(uri) ?: node.mimeType()
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1039,6 +1174,30 @@ class BrowserViewModel @Inject constructor(
         }
         runCatching {
             context.startActivity(intent)
+        }.onFailure {
+            openFileWithChooser(node)
+        }
+    }
+
+    fun openFileWithChooser(node: StorageNode) {
+        val uri = node.safUri ?: runCatching {
+            androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                File(node.path)
+            )
+        }.getOrNull() ?: return
+        val mimeType = context.contentResolver.getType(uri)?.takeIf { it != "*/*" } ?: node.mimeType()
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, "Open ${node.name} with").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(chooser)
         }.onFailure {
             showStatusPill("No app available to open ${node.name}", StatusPillIcon.WARNING)
         }
@@ -1137,6 +1296,7 @@ class BrowserViewModel @Inject constructor(
         val rootPath = _panes.value.getOrNull(paneIndex)?.currentPath ?: defaultRoot
         _currentRoute.value = AppRoute.STORAGE_ANALYZER
         runStorageAnalysis(rootPath)
+        runCleanerScan(rootPath)
     }
 
     fun runStorageAnalysis(rootPath: String) {
@@ -1188,6 +1348,99 @@ class BrowserViewModel @Inject constructor(
                 if (remaining.size > 1) g.copy(paths = remaining) else null
             }
             showStatusPill("Cleaned $count duplicate file(s)", StatusPillIcon.DELETE)
+            refreshPane(0, silent = true)
+            refreshPane(1, silent = true)
+        }
+    }
+
+    fun runCleanerScan(rootPath: String) {
+        viewModelScope.launch {
+            _isScanningCleaner.value = true
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val items = mutableListOf<CleanerItem>()
+                    val junkExts = setOf("tmp", "temp", "log", "bak", "old", "chk")
+                    val junkNames = setOf("thumbs.db", ".ds_store", "desktop.ini")
+                    val apkExts = setOf("apk", "apks", "xapk", "apkm")
+                    val largeThreshold = 50L * 1024L * 1024L
+
+                    val root = File(rootPath)
+                    if (root.exists() && root.canRead()) {
+                        val stack = ArrayDeque<File>()
+                        stack.addLast(root)
+                        var visited = 0
+                        while (stack.isNotEmpty() && visited < 15000) {
+                            val dir = stack.removeFirst()
+                            val children = dir.listFiles() ?: continue
+                            if (children.isEmpty() && dir.absolutePath != rootPath) {
+                                items.add(
+                                    CleanerItem(
+                                        path = dir.absolutePath,
+                                        name = dir.name,
+                                        sizeBytes = 0L,
+                                        isDirectory = true,
+                                        group = CleanerGroupKind.EMPTY_FOLDERS
+                                    )
+                                )
+                                continue
+                            }
+                            for (child in children) {
+                                visited++
+                                if (child.isDirectory) {
+                                    if (!java.nio.file.Files.isSymbolicLink(child.toPath())) {
+                                        stack.addLast(child)
+                                    }
+                                } else {
+                                    val lower = child.name.lowercase()
+                                    val ext = child.extension.lowercase()
+                                    val len = child.length()
+                                    when {
+                                        lower in junkNames || ext in junkExts || lower.endsWith("~") -> {
+                                            items.add(CleanerItem(child.absolutePath, child.name, len, false, CleanerGroupKind.TEMP_JUNK))
+                                        }
+                                        ext in apkExts -> {
+                                            items.add(CleanerItem(child.absolutePath, child.name, len, false, CleanerGroupKind.OLD_APKS))
+                                        }
+                                        len >= largeThreshold -> {
+                                            items.add(CleanerItem(child.absolutePath, child.name, len, false, CleanerGroupKind.LARGE_FILES))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val cacheBytes = context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                    CleanerScanResult(
+                        rootPath = rootPath,
+                        items = items.sortedByDescending { it.sizeBytes },
+                        appCacheBytes = cacheBytes
+                    )
+                }
+                _cleanerResult.value = res
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "Cleaner scan failed", StatusPillIcon.ERROR)
+            } finally {
+                _isScanningCleaner.value = false
+            }
+        }
+    }
+
+    fun cleanItems(paths: List<String>, clearAppCache: Boolean, rootPath: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var cleanedCount = 0
+            if (clearAppCache) {
+                context.cacheDir.listFiles()?.forEach {
+                    if (it.deleteRecursively()) cleanedCount++
+                }
+            }
+            for (p in paths) {
+                val f = File(p)
+                if (f.exists() && f.deleteRecursively()) cleanedCount++
+            }
+            showStatusPill("Cleaned $cleanedCount item(s)", StatusPillIcon.DELETE)
+            runCleanerScan(rootPath)
+            runStorageAnalysis(rootPath)
             refreshPane(0, silent = true)
             refreshPane(1, silent = true)
         }

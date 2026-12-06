@@ -27,6 +27,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -83,6 +85,7 @@ import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.FloatingToolbarDefaults
@@ -131,6 +134,7 @@ import com.arca.expressive.service.ActiveOperationState
 import com.arca.expressive.ui.model.BreadcrumbSegment
 import com.arca.expressive.ui.model.ClipboardMode
 import com.arca.expressive.ui.model.ClipboardState
+import com.arca.expressive.ui.model.SearchFileType
 import com.arca.expressive.ui.model.StatusPillEvent
 import com.arca.expressive.ui.model.StatusPillIcon
 import com.arca.expressive.ui.util.formatBytes
@@ -355,6 +359,7 @@ fun SortAndFilterHeader(
 @Composable
 fun ExpressiveSelectionToolbar(
     selectedCount: Int,
+    isInArchive: Boolean,
     clipboard: ClipboardState?,
     onCopy: () -> Unit,
     onMove: () -> Unit,
@@ -364,6 +369,9 @@ fun ExpressiveSelectionToolbar(
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onComputeHash: () -> Unit,
+    onNewFolder: () -> Unit,
+    onNewFile: () -> Unit,
+    onNewArchive: () -> Unit,
     onPaste: () -> Unit,
     onClearSelection: () -> Unit,
     onClearClipboard: () -> Unit,
@@ -463,6 +471,32 @@ fun ExpressiveSelectionToolbar(
                             onInvertSelection()
                         }
                     )
+                    if (!isInArchive) {
+                        DropdownMenuItem(
+                            text = { Text("New Folder") },
+                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                            onClick = {
+                                moreExpanded = false
+                                onNewFolder()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("New File") },
+                            leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) },
+                            onClick = {
+                                moreExpanded = false
+                                onNewFile()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("New Archive") },
+                            leadingIcon = { Icon(Icons.Rounded.FolderZip, null) },
+                            onClick = {
+                                moreExpanded = false
+                                onNewArchive()
+                            }
+                        )
+                    }
                 }
             }
         } else if (clipboard != null) {
@@ -511,20 +545,52 @@ fun ExpressiveSelectionToolbar(
     }
 }
 
+@Composable
+fun SearchFilterStrip(
+    selectedType: SearchFileType,
+    recursive: Boolean,
+    onSelectType: (SearchFileType) -> Unit,
+    onToggleRecursive: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        FilterChip(
+            selected = recursive,
+            onClick = onToggleRecursive,
+            label = { Text("Subfolders") },
+            shape = CircleShape
+        )
+        SearchFileType.entries.forEach { type ->
+            FilterChip(
+                selected = selectedType == type,
+                onClick = { onSelectType(type) },
+                label = { Text(type.label) },
+                shape = CircleShape
+            )
+        }
+    }
+}
+
 /**
  * Unified, zero-footprint morphing bottom pill:
- * - Normal mode: [ Up ] [ Storage/Folder ] [ Search ] [ + Create ]
+ * - Normal mode: [ Up ] [ Quick Jump ] [ Search ] [ + Create ]
  * - Search mode: smoothly morphs in-place into an inline filter bar above the keyboard
  */
 @Composable
 fun BottomExpressivePill(
-    currentPath: String,
     isInArchive: Boolean,
     searchActive: Boolean,
     searchQuery: String,
     matchCount: Int,
     onNavigateUp: () -> Unit,
-    onOpenStorage: () -> Unit,
+    onOpenQuickJump: () -> Unit,
     onOpenSearch: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onCloseSearch: () -> Unit,
@@ -660,7 +726,7 @@ fun BottomExpressivePill(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up directory")
                     }
                     Surface(
-                        onClick = onOpenStorage,
+                        onClick = onOpenQuickJump,
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer
                     ) {
@@ -670,25 +736,18 @@ fun BottomExpressivePill(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.FolderSpecial,
-                                contentDescription = "Storage & Favorites",
+                                imageVector = Icons.Rounded.Bolt,
+                                contentDescription = "Quick Jump",
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = File(currentPath).name.ifEmpty { "Internal Storage" },
+                                text = "Quick Jump",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 136.dp)
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(16.dp)
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1045,6 +1104,7 @@ fun ArcaDynamicCapsule(
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .padding(horizontal = 24.dp)
+                    .widthIn(min = 200.dp, max = 360.dp)
                     .offset { IntOffset(0, dragOffsetY.roundToInt().coerceAtMost(12)) }
                     .pointerInput(statusEvent.id) {
                         detectVerticalDragGestures(
@@ -1059,9 +1119,11 @@ fun ArcaDynamicCapsule(
                         )
                     }
             ) {
-                Column {
+                Column(modifier = Modifier.width(IntrinsicSize.Max)) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -1080,12 +1142,14 @@ fun ArcaDynamicCapsule(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.value)
-                            .height(2.5.dp)
-                            .background(contentColor.copy(alpha = 0.35f))
-                    )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.value)
+                                .height(2.5.dp)
+                                .background(contentColor.copy(alpha = 0.35f))
+                        )
+                    }
                 }
             }
         }
