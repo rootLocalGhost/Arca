@@ -47,6 +47,7 @@ fun FileActionSheet(
     isBookmarked: Boolean,
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
+    onOpenWith: () -> Unit,
     onCompressZip: () -> Unit,
     onCompress7z: () -> Unit,
     onCompressCustom: () -> Unit,
@@ -115,7 +116,7 @@ fun FileActionSheet(
                 }
             }
 
-            val count = 11
+            val count = 12
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SegmentedListItem(
                     onClick = { onDismiss(); onOpen() },
@@ -125,71 +126,79 @@ fun FileActionSheet(
                     content = { Text("Open", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
-                    onClick = { onDismiss(); onCompressZip() },
+                    onClick = { onDismiss(); onOpenWith() },
                     shapes = ListItemDefaults.segmentedShapes(1, count),
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
+                    supportingContent = { Text("Choose another app") },
+                    content = { Text("Open With...", fontWeight = FontWeight.SemiBold) }
+                )
+                SegmentedListItem(
+                    onClick = { onDismiss(); onCompressZip() },
+                    shapes = ListItemDefaults.segmentedShapes(2, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.FolderZip, null) },
                     content = { Text("Compress to .zip", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onCompress7z() },
-                    shapes = ListItemDefaults.segmentedShapes(2, count),
+                    shapes = ListItemDefaults.segmentedShapes(3, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.Archive, null) },
                     content = { Text("Compress to .7z", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onCompressCustom() },
-                    shapes = ListItemDefaults.segmentedShapes(3, count),
+                    shapes = ListItemDefaults.segmentedShapes(4, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.Archive, null) },
                     content = { Text("Compress...", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onCopy() },
-                    shapes = ListItemDefaults.segmentedShapes(4, count),
+                    shapes = ListItemDefaults.segmentedShapes(5, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.ContentCopy, null) },
                     content = { Text("Copy", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onCut() },
-                    shapes = ListItemDefaults.segmentedShapes(5, count),
+                    shapes = ListItemDefaults.segmentedShapes(6, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.ContentCut, null) },
                     content = { Text("Cut", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onDelete() },
-                    shapes = ListItemDefaults.segmentedShapes(6, count),
+                    shapes = ListItemDefaults.segmentedShapes(7, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.Delete, null, tint = MaterialTheme.colorScheme.error) },
                     content = { Text("Delete", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onRename() },
-                    shapes = ListItemDefaults.segmentedShapes(7, count),
+                    shapes = ListItemDefaults.segmentedShapes(8, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
                     content = { Text("Rename", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onInfo() },
-                    shapes = ListItemDefaults.segmentedShapes(8, count),
+                    shapes = ListItemDefaults.segmentedShapes(9, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.Info, null) },
                     content = { Text("Information & Checksum", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onShare() },
-                    shapes = ListItemDefaults.segmentedShapes(9, count),
+                    shapes = ListItemDefaults.segmentedShapes(10, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = { Icon(Icons.Rounded.Share, null) },
                     content = { Text("Share", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onToggleFavorite() },
-                    shapes = ListItemDefaults.segmentedShapes(10, count),
+                    shapes = ListItemDefaults.segmentedShapes(11, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     leadingContent = {
                         Icon(
