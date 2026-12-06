@@ -60,7 +60,12 @@ fun StorageSwitcherSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Storage & Bookmarks", style = MaterialTheme.typography.headlineSmall)
+            Text("Storage Volumes & Backends", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Switch physical volumes or privileged access modes",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             // Shizuku Live Banner if not ready
             if (!shizukuStatus.isReady) {
@@ -118,27 +123,6 @@ fun StorageSwitcherSheet(
                         },
                         content = { Text(loc.label, fontWeight = FontWeight.SemiBold) }
                     )
-                }
-            }
-
-            if (bookmarks.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text("Pinned Bookmarks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                val bList = bookmarks.toList().sorted()
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    bList.forEachIndexed { idx, path ->
-                        SegmentedListItem(
-                            onClick = {
-                                onSelectPath(path)
-                                onDismiss()
-                            },
-                            shapes = ListItemDefaults.segmentedShapes(idx, bList.size),
-                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                            leadingContent = { Icon(Icons.Rounded.Bookmark, null, tint = MaterialTheme.colorScheme.primary) },
-                            supportingContent = { Text(path) },
-                            content = { Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.Medium) }
-                        )
-                    }
                 }
             }
         }
