@@ -59,6 +59,7 @@ import com.arca.expressive.ui.sheets.FileInfoHashSheet
 import com.arca.expressive.ui.sheets.FolderActionSheet
 import com.arca.expressive.ui.sheets.ImageActionSheet
 import com.arca.expressive.ui.sheets.PasswordPromptDialog
+import com.arca.expressive.ui.sheets.QuickJumpSheet
 import com.arca.expressive.ui.sheets.StorageSwitcherSheet
 import com.arca.expressive.ui.screens.ArcaSplashScreen
 import com.arca.expressive.ui.theme.ArcaTheme
@@ -232,17 +233,25 @@ private fun MainAppHost(
         AppRoute.STORAGE_ANALYZER -> {
             val analysis by browserViewModel.analysisResult.collectAsStateWithLifecycle()
             val duplicates by browserViewModel.duplicateGroups.collectAsStateWithLifecycle()
+            val cleanerResult by browserViewModel.cleanerResult.collectAsStateWithLifecycle()
             val isAnalyzing by browserViewModel.isAnalyzing.collectAsStateWithLifecycle()
+            val isScanningCleaner by browserViewModel.isScanningCleaner.collectAsStateWithLifecycle()
             val currentPath = panes.getOrNull(activePaneIdx)?.currentPath
                 ?: Environment.getExternalStorageDirectory().absolutePath
             StorageAnalyzerScreen(
                 rootPath = currentPath,
                 analysis = analysis,
                 duplicates = duplicates,
+                cleanerResult = cleanerResult,
                 isAnalyzing = isAnalyzing,
+                isScanningCleaner = isScanningCleaner,
                 onRefreshAnalysis = { browserViewModel.runStorageAnalysis(currentPath) },
                 onScanDuplicates = { browserViewModel.runDuplicateScan(currentPath) },
+                onRefreshCleaner = { browserViewModel.runCleanerScan(currentPath) },
                 onDeleteDuplicates = { browserViewModel.deleteDuplicateFiles(it) },
+                onCleanItems = { paths, clearCache ->
+                    browserViewModel.cleanItems(paths, clearCache, currentPath)
+                },
                 onNavigateToFolder = { path ->
                     browserViewModel.navigateToPath(path, null, activePaneIdx)
                     browserViewModel.navigateToRoute(AppRoute.BROWSER)
@@ -318,6 +327,10 @@ private fun MainAppHost(
                     browserViewModel.dismissSheet()
                     browserViewModel.openFileExternally(s.node)
                 },
+                onOpenWith = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.openFileWithChooser(s.node)
+                },
                 onCopy = {
                     browserViewModel.setClipboard(ClipboardMode.COPY, explicitNodes = listOf(s.node))
                     browserViewModel.dismissSheet()
@@ -350,6 +363,10 @@ private fun MainAppHost(
                     } else {
                         browserViewModel.openFileExternally(s.node)
                     }
+                },
+                onOpenWith = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.openFileWithChooser(s.node)
                 },
                 onCompressZip = { browserViewModel.compressNodeQuick(s.node, "zip") },
                 onCompress7z = { browserViewModel.compressNodeQuick(s.node, "7z") },
@@ -456,6 +473,22 @@ private fun MainAppHost(
                 shizukuStatus = shizukuStatus,
                 onSelectPath = { path -> browserViewModel.navigateToPath(path) },
                 onRequestShizuku = { browserViewModel.requestShizukuPermission() },
+                onDismiss = { browserViewModel.dismissSheet() }
+            )
+        }
+        ActiveSheet.QuickJump -> {
+            val recentPaths by browserViewModel.recentPaths.collectAsStateWithLifecycle()
+            val curPath = panes.getOrNull(activePaneIdx)?.currentPath
+                ?: Environment.getExternalStorageDirectory().absolutePath
+            QuickJumpSheet(
+                currentPath = curPath,
+                recentPaths = recentPaths,
+                bookmarks = settings.pinnedBookmarks,
+                shizukuReady = shizukuStatus.isReady,
+                onSelectPath = { path -> browserViewModel.navigateToPath(path) },
+                onToggleBookmark = { path -> browserViewModel.toggleBookmark(path) },
+                onOpenAnalyzer = { browserViewModel.openStorageAnalyzer(activePaneIdx) },
+                onOpenSettings = { browserViewModel.navigateToRoute(AppRoute.SETTINGS) },
                 onDismiss = { browserViewModel.dismissSheet() }
             )
         }
