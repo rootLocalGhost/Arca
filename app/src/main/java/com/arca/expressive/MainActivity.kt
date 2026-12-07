@@ -1,0 +1,605 @@
+package com.arca.expressive
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.arca.expressive.storage.BackendKind
+import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.ui.browser.BrowserScreen
+import com.arca.expressive.ui.model.ActiveSheet
+import com.arca.expressive.ui.model.AppRoute
+import com.arca.expressive.ui.model.ClipboardMode
+import com.arca.expressive.ui.settings.SettingsHubScreen
+import com.arca.expressive.ui.sheets.ApkInspectorSheet
+import com.arca.expressive.ui.sheets.ArchiveActionSheet
+import com.arca.expressive.ui.sheets.BatchRenameSheet
+import com.arca.expressive.ui.sheets.CreateArchiveSheet
+import com.arca.expressive.ui.sheets.ExtractToDialog
+import com.arca.expressive.ui.sheets.FileActionSheet
+import com.arca.expressive.ui.sheets.FileInfoHashSheet
+import com.arca.expressive.ui.sheets.FolderActionSheet
+import com.arca.expressive.ui.sheets.ImageActionSheet
+import com.arca.expressive.ui.sheets.PasswordPromptDialog
+import com.arca.expressive.ui.sheets.StorageSwitcherSheet
+import com.arca.expressive.ui.screens.ArcaSplashScreen
+import com.arca.expressive.ui.theme.ArcaTheme
+import com.arca.expressive.ui.viewers.CodeEditorScreen
+import com.arca.expressive.ui.viewers.StorageAnalyzerScreen
+import com.arca.expressive.ui.viewmodel.BrowserViewModel
+import com.arca.expressive.ui.viewmodel.SettingsViewModel
+import dagger.hilt.android.AndroidEntryPoint
+import java.io.File
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class MainActivity : ComponentActivity() {
+
+    @Inject lateinit var storageRepository: com.arca.expressive.storage.StorageRepository
+
+    private val browserViewModel: BrowserViewModel by viewModels()
+    private var hasStoragePermission by mutableStateOf(false)
+
+    private val legacyPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        checkStoragePermission()
+        if (hasStoragePermission) browserViewModel.refreshPane()
+    }
+
+    private val manageStorageLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        checkStoragePermission()
+        if (hasStoragePermission) browserViewModel.refreshPane()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        checkStoragePermission()
+        handleIncomingIntent(intent)
+
+        setContent {
+            val settings by browserViewModel.settings.collectAsStateWithLifecycle()
+            var showSplash by remember { mutableStateOf(true) }
+
+            ArcaTheme(settings = settings) {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (showSplash) {
+                        ArcaSplashScreen(
+                            onSplashFinished = { showSplash = false }
+                        )
+                    } else if (!hasStoragePermission) {
+                        StoragePermissionGate(
+                            onGrantClick = { requestStoragePermission() },
+                            onContinueSaf = { hasStoragePermission = true }
+                        )
+                    } else {
+                        MainAppHost(
+                            browserViewModel = browserViewModel,
+                            storageRepository = storageRepository,
+                            onExit = { finish() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkStoragePermission()
+        browserViewModel.refreshShizuku()
+        if (hasStoragePermission) {
+            browserViewModel.silentRefreshAllPanes()
+        }
+    }
+
+    private fun checkStoragePermission() {
+        hasStoragePermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            manageStorageLauncher.launch(intent)
+        } else {
+            legacyPermLauncher.launch(
+                arrayOf(
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+                )
+            )
+        }
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        val dataUri = intent?.data ?: return
+        val filePath = if (dataUri.scheme == "file") dataUri.path else null
+        val name = filePath?.let { File(it).name } ?: dataUri.lastPathSegment ?: "external_archive"
+        val node = StorageNode(
+            id = dataUri.toString(),
+            name = name,
+            path = filePath ?: name,
+            isDirectory = false,
+            size = filePath?.let { File(it).length() } ?: 0L,
+            lastModifiedMillis = System.currentTimeMillis(),
+            backend = if (filePath != null) BackendKind.POSIX else BackendKind.SAF,
+            safUri = if (filePath == null) dataUri else null
+        )
+        if (node.isApk) {
+            browserViewModel.openApkInspector(node)
+        } else {
+            browserViewModel.openArchiveInPlace(node)
+        }
+    }
+}
+
+@Composable
+private fun MainAppHost(
+    browserViewModel: BrowserViewModel,
+    storageRepository: com.arca.expressive.storage.StorageRepository,
+    onExit: () -> Unit
+) {
+    val route by browserViewModel.currentRoute.collectAsStateWithLifecycle()
+    val sheet by browserViewModel.activeSheet.collectAsStateWithLifecycle()
+    val settings by browserViewModel.settings.collectAsStateWithLifecycle()
+    val shizukuStatus by browserViewModel.shizukuStatus.collectAsStateWithLifecycle()
+    val panes by browserViewModel.panes.collectAsStateWithLifecycle()
+    val activePaneIdx by browserViewModel.activePaneIndex.collectAsStateWithLifecycle()
+
+    when (route) {
+        AppRoute.BROWSER -> {
+            BrowserScreen(
+                viewModel = browserViewModel,
+                onExitApp = onExit
+            )
+        }
+        AppRoute.SETTINGS -> {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            SettingsHubScreen(
+                viewModel = settingsViewModel,
+                onBackToBrowser = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+            )
+        }
+        AppRoute.CODE_EDITOR -> {
+            val title by browserViewModel.editorTitle.collectAsStateWithLifecycle()
+            val content by browserViewModel.editorContent.collectAsStateWithLifecycle()
+            val readOnly by browserViewModel.editorReadOnly.collectAsStateWithLifecycle()
+            CodeEditorScreen(
+                title = title,
+                initialContent = content,
+                readOnly = readOnly,
+                onSave = { browserViewModel.saveEditorContent(it) },
+                onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+            )
+        }
+        AppRoute.STORAGE_ANALYZER -> {
+            val analysis by browserViewModel.analysisResult.collectAsStateWithLifecycle()
+            val duplicates by browserViewModel.duplicateGroups.collectAsStateWithLifecycle()
+            val isAnalyzing by browserViewModel.isAnalyzing.collectAsStateWithLifecycle()
+            val currentPath = panes.getOrNull(activePaneIdx)?.currentPath
+                ?: Environment.getExternalStorageDirectory().absolutePath
+            StorageAnalyzerScreen(
+                rootPath = currentPath,
+                analysis = analysis,
+                duplicates = duplicates,
+                isAnalyzing = isAnalyzing,
+                onRefreshAnalysis = { browserViewModel.runStorageAnalysis(currentPath) },
+                onScanDuplicates = { browserViewModel.runDuplicateScan(currentPath) },
+                onDeleteDuplicates = { browserViewModel.deleteDuplicateFiles(it) },
+                onNavigateToFolder = { path ->
+                    browserViewModel.navigateToPath(path, null, activePaneIdx)
+                    browserViewModel.navigateToRoute(AppRoute.BROWSER)
+                },
+                onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+            )
+        }
+    }
+
+    when (val s = sheet) {
+        is ActiveSheet.FolderActions -> {
+            FolderActionSheet(
+                node = s.node,
+                isBookmarked = s.node.path in settings.pinnedBookmarks,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onCompressZip = { browserViewModel.compressNodeQuick(s.node, "zip") },
+                onCompress7z = { browserViewModel.compressNodeQuick(s.node, "7z") },
+                onCompressCustom = { browserViewModel.openCreateArchiveSheetForNodes(listOf(s.node)) },
+                onCopy = {
+                    browserViewModel.setClipboard(ClipboardMode.COPY, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onCut = {
+                    browserViewModel.setClipboard(ClipboardMode.MOVE, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onDelete = { browserViewModel.deleteSingleNode(s.node) },
+                onRename = { browserViewModel.openRenamePrompt(s.node) },
+                onInfo = { browserViewModel.openFileInfoSheet(s.node) },
+                onToggleFavorite = { browserViewModel.toggleBookmark(s.node.path) }
+            )
+        }
+        is ActiveSheet.ApkActions -> {
+            val meta by browserViewModel.apkMetadata.collectAsStateWithLifecycle()
+            ApkInspectorSheet(
+                node = s.node,
+                metadata = meta,
+                onInstall = { path ->
+                    browserViewModel.dismissSheet()
+                    browserViewModel.installApk(path)
+                },
+                onBrowseArchive = { browserViewModel.openArchiveInPlace(s.node) },
+                onExtractHere = { browserViewModel.extractHere(s.node) },
+                onExtractSubfolder = { browserViewModel.extractToSubfolder(s.node) },
+                onExtractToCustom = { browserViewModel.openExtractToPicker(s.node) },
+                onTestIntegrity = { browserViewModel.testArchive(s.node) },
+                onCompressZip = { browserViewModel.compressNodeQuick(s.node, "zip") },
+                onCompress7z = { browserViewModel.compressNodeQuick(s.node, "7z") },
+                onCompressCustom = { browserViewModel.openCreateArchiveSheetForNodes(listOf(s.node)) },
+                onCopy = {
+                    browserViewModel.setClipboard(ClipboardMode.COPY, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onCut = {
+                    browserViewModel.setClipboard(ClipboardMode.MOVE, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onDelete = { browserViewModel.deleteSingleNode(s.node) },
+                onRename = { browserViewModel.openRenamePrompt(s.node) },
+                onInfo = { browserViewModel.openFileInfoSheet(s.node) },
+                onShare = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.shareNode(s.node)
+                },
+                onDismiss = { browserViewModel.dismissSheet() }
+            )
+        }
+        is ActiveSheet.ImageActions -> {
+            ImageActionSheet(
+                node = s.node,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onOpen = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.openFileExternally(s.node)
+                },
+                onCopy = {
+                    browserViewModel.setClipboard(ClipboardMode.COPY, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onCut = {
+                    browserViewModel.setClipboard(ClipboardMode.MOVE, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onDelete = { browserViewModel.deleteSingleNode(s.node) },
+                onRename = { browserViewModel.openRenamePrompt(s.node) },
+                onInfo = { browserViewModel.openFileInfoSheet(s.node) },
+                onShare = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.shareNode(s.node)
+                },
+                onCompressZip = { browserViewModel.compressNodeQuick(s.node, "zip") },
+                onCompress7z = { browserViewModel.compressNodeQuick(s.node, "7z") },
+                onCompressCustom = { browserViewModel.openCreateArchiveSheetForNodes(listOf(s.node)) }
+            )
+        }
+        is ActiveSheet.FileActions -> {
+            FileActionSheet(
+                node = s.node,
+                isBookmarked = s.node.path in settings.pinnedBookmarks,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onOpen = {
+                    browserViewModel.dismissSheet()
+                    if (s.node.isTextOrCode) {
+                        browserViewModel.openCodeEditor(s.node)
+                    } else {
+                        browserViewModel.openFileExternally(s.node)
+                    }
+                },
+                onCompressZip = { browserViewModel.compressNodeQuick(s.node, "zip") },
+                onCompress7z = { browserViewModel.compressNodeQuick(s.node, "7z") },
+                onCompressCustom = { browserViewModel.openCreateArchiveSheetForNodes(listOf(s.node)) },
+                onCopy = {
+                    browserViewModel.setClipboard(ClipboardMode.COPY, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onCut = {
+                    browserViewModel.setClipboard(ClipboardMode.MOVE, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onDelete = { browserViewModel.deleteSingleNode(s.node) },
+                onRename = { browserViewModel.openRenamePrompt(s.node) },
+                onInfo = { browserViewModel.openFileInfoSheet(s.node) },
+                onShare = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.shareNode(s.node)
+                },
+                onToggleFavorite = { browserViewModel.toggleBookmark(s.node.path) }
+            )
+        }
+        is ActiveSheet.ArchiveActions -> {
+            ArchiveActionSheet(
+                node = s.node,
+                storageRepository = storageRepository,
+                encoding = settings.zipFilenameEncoding,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onBrowse = { browserViewModel.openArchiveInPlace(s.node) },
+                onExtractHere = { browserViewModel.extractHere(s.node) },
+                onExtractSubfolder = { browserViewModel.extractToSubfolder(s.node) },
+                onExtractToCustom = {
+                    browserViewModel.openExtractToPicker(s.node)
+                },
+                onTestIntegrity = { browserViewModel.testArchive(s.node) },
+                onRecompress = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.enqueueJob(
+                        com.arca.expressive.service.ArchiveJobSpec.Compress(
+                            title = "Re-compressing ${s.node.name}",
+                            outputPath = "${s.node.path}.recompressed.7z",
+                            sourcePaths = listOf(s.node.path),
+                            format = "7z",
+                            level = settings.default7zLevel,
+                            method = "LZMA2",
+                            solid = true,
+                            threads = settings.workerThreads
+                        )
+                    )
+                },
+                onCopy = {
+                    browserViewModel.setClipboard(ClipboardMode.COPY, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onCut = {
+                    browserViewModel.setClipboard(ClipboardMode.MOVE, explicitNodes = listOf(s.node))
+                    browserViewModel.dismissSheet()
+                },
+                onDelete = { browserViewModel.deleteSingleNode(s.node) },
+                onRename = { browserViewModel.openRenamePrompt(s.node) },
+                onInfo = { browserViewModel.openFileInfoSheet(s.node) },
+                onShare = {
+                    browserViewModel.dismissSheet()
+                    browserViewModel.shareNode(s.node)
+                }
+            )
+        }
+        is ActiveSheet.CreateArchive -> {
+            CreateArchiveSheet(
+                sources = s.sources,
+                availableItems = s.availableItems,
+                destDir = s.destDir,
+                settings = settings,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onCreate = { spec ->
+                    browserViewModel.dismissSheet()
+                    browserViewModel.clearSelection()
+                    browserViewModel.enqueueJob(spec)
+                }
+            )
+        }
+        is ActiveSheet.FileInfoAndHash -> {
+            val hashResult by browserViewModel.hashResult.collectAsStateWithLifecycle()
+            val isComputing by browserViewModel.isComputingHash.collectAsStateWithLifecycle()
+            FileInfoHashSheet(
+                node = s.node,
+                hashResult = hashResult,
+                isComputing = isComputing,
+                onComputeHash = { browserViewModel.computeHashes(s.node) },
+                onDismiss = { browserViewModel.dismissSheet() }
+            )
+        }
+        is ActiveSheet.BatchRename -> {
+            BatchRenameSheet(
+                nodes = s.nodes,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onApply = { renames -> browserViewModel.applyBatchRename(renames) }
+            )
+        }
+        ActiveSheet.StorageSwitcher -> {
+            StorageSwitcherSheet(
+                locations = browserViewModel.getStorageLocations(),
+                bookmarks = settings.pinnedBookmarks,
+                shizukuStatus = shizukuStatus,
+                onSelectPath = { path -> browserViewModel.navigateToPath(path) },
+                onRequestShizuku = { browserViewModel.requestShizukuPermission() },
+                onDismiss = { browserViewModel.dismissSheet() }
+            )
+        }
+        is ActiveSheet.PasswordPrompt -> {
+            PasswordPromptDialog(
+                archiveName = s.archiveNode.name,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onSubmit = { pwd ->
+                    when (s.pendingAction) {
+                        "BROWSE" -> browserViewModel.openArchiveInPlace(s.archiveNode, pwd)
+                        "EXTRACT_HERE" -> browserViewModel.extractHere(s.archiveNode, pwd)
+                        "EXTRACT_SUB" -> browserViewModel.extractToSubfolder(s.archiveNode, pwd)
+                        "TEST" -> browserViewModel.testArchive(s.archiveNode, pwd)
+                    }
+                }
+            )
+        }
+        is ActiveSheet.ExtractToPicker -> {
+            val otherPaneDest = panes.getOrElse(if (activePaneIdx == 0) 1 else 0) { panes.first() }.currentPath
+            ExtractToDialog(
+                archiveNode = s.archiveNode,
+                initialDest = panes.getOrNull(activePaneIdx)?.currentPath.orEmpty(),
+                otherPaneDest = otherPaneDest,
+                onDismiss = { browserViewModel.dismissSheet() },
+                onConfirm = { dest, pwd -> browserViewModel.extractToCustomPath(s.archiveNode, dest, pwd) }
+            )
+        }
+        is ActiveSheet.RenamePrompt -> {
+            val stemLength = remember(s.node.name) {
+                if (s.node.isDirectory) s.node.name.length else s.node.name.substringBeforeLast('.', s.node.name).length
+            }
+            var textValue by remember(s.node.name) {
+                mutableStateOf(
+                    TextFieldValue(
+                        text = s.node.name,
+                        selection = TextRange(0, stemLength)
+                    )
+                )
+            }
+            var errorMsg by remember { mutableStateOf<String?>(null) }
+
+            Dialog(onDismissRequest = { browserViewModel.dismissSheet() }) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Rename ${if (s.node.isDirectory) "Folder" else "File"}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = textValue,
+                            onValueChange = {
+                                textValue = it
+                                val t = it.text
+                                errorMsg = when {
+                                    t.isBlank() -> "Name cannot be empty"
+                                    t.contains("/") || t.contains("\\") || t.contains(":") || t.contains("*") || t.contains("?") || t.contains("\"") || t.contains("<") || t.contains(">") || t.contains("|") -> "Invalid character in filename"
+                                    else -> null
+                                }
+                            },
+                            label = { Text("New Name") },
+                            isError = errorMsg != null,
+                            supportingText = errorMsg?.let { err -> { Text(err, color = MaterialTheme.colorScheme.error) } },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { browserViewModel.dismissSheet() }) { Text("Cancel") }
+                            Button(
+                                onClick = {
+                                    val name = textValue.text.trim()
+                                    if (name.isNotEmpty() && errorMsg == null) {
+                                        browserViewModel.renameNodeSingle(s.node, name)
+                                    }
+                                },
+                                enabled = textValue.text.isNotBlank() && errorMsg == null,
+                                shape = RoundedCornerShape(16.dp)
+                            ) { Text("Rename") }
+                        }
+                    }
+                }
+            }
+        }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun StoragePermissionGate(
+    onGrantClick: () -> Unit,
+    onContinueSaf: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(28.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(
+                    text = "All Files Access Needed",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Arca streams multi-gigabyte archives directly via zero-copy POSIX file descriptors. Grant All Files Access for full internal storage, SD card, and USB OTG support.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onContinueSaf) {
+                        Text("Use SAF Only")
+                    }
+                    Button(onClick = onGrantClick, shape = RoundedCornerShape(16.dp)) {
+                        Text("Grant Access")
+                    }
+                }
+            }
+        }
+    }
+}

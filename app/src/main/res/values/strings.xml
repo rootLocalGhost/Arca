@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Arca</string>
+    <string name="service_channel_name">Arca Operations</string>
+    <string name="service_channel_description">Background compression, extraction, copy, move, and verification progress</string>
+</resources>

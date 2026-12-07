@@ -1,0 +1,1219 @@
+package com.arca.expressive.ui.viewmodel
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.media.MediaScannerConnection
+import android.net.Uri
+import android.os.Environment
+import android.os.FileObserver
+import android.os.IBinder
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.arca.expressive.data.AppSettings
+import com.arca.expressive.data.ArchiveTapBehavior
+import com.arca.expressive.data.OverwritePolicy
+import com.arca.expressive.data.SettingsRepository
+import com.arca.expressive.data.SortField
+import com.arca.expressive.installer.ApkInstallerManager
+import com.arca.expressive.installer.ApkMetadata
+import com.arca.expressive.core.DuplicateGroupNative
+import com.arca.expressive.core.HashResultNative
+import com.arca.expressive.core.NativeArchiveEngine
+import com.arca.expressive.core.StorageAnalysisNative
+import com.arca.expressive.service.ActiveOperationState
+import com.arca.expressive.service.ArchiveJobSpec
+import com.arca.expressive.service.ArchiveOperationService
+import com.arca.expressive.storage.ArchiveContext
+import com.arca.expressive.storage.BackendKind
+import com.arca.expressive.storage.StorageLocation
+import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.storage.StorageRepository
+import com.arca.expressive.ui.model.ActiveSheet
+import com.arca.expressive.ui.model.AppRoute
+import com.arca.expressive.ui.model.BreadcrumbSegment
+import com.arca.expressive.ui.model.ClipboardMode
+import com.arca.expressive.ui.model.ClipboardState
+import com.arca.expressive.ui.model.PaneState
+import com.arca.expressive.ui.model.StatusPillEvent
+import com.arca.expressive.ui.model.StatusPillIcon
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+
+@HiltViewModel
+class BrowserViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val storageRepository: StorageRepository,
+    private val settingsRepository: SettingsRepository,
+    private val nativeEngine: NativeArchiveEngine,
+    private val apkInstallerManager: ApkInstallerManager
+) : ViewModel() {
+
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    val operationState: StateFlow<ActiveOperationState> = ArchiveOperationService.operationState
+
+    val shizukuStatus = storageRepository.shizukuBackend.status
+
+    private val defaultRoot = Environment.getExternalStorageDirectory().absolutePath
+    private val defaultDownload = "$defaultRoot/Download"
+
+    private val _panes = MutableStateFlow(
+        listOf(
+            PaneState(paneIndex = 0, currentPath = defaultRoot),
+            PaneState(paneIndex = 1, currentPath = if (File(defaultDownload).exists()) defaultDownload else defaultRoot)
+        )
+    )
+    val panes: StateFlow<List<PaneState>> = _panes.asStateFlow()
+
+    private val _activePaneIndex = MutableStateFlow(0)
+    val activePaneIndex: StateFlow<Int> = _activePaneIndex.asStateFlow()
+
+    private val _clipboard = MutableStateFlow<ClipboardState?>(null)
+    val clipboard: StateFlow<ClipboardState?> = _clipboard.asStateFlow()
+
+    private val _activeSheet = MutableStateFlow<ActiveSheet?>(null)
+    val activeSheet: StateFlow<ActiveSheet?> = _activeSheet.asStateFlow()
+
+    private val _currentRoute = MutableStateFlow(AppRoute.BROWSER)
+    val currentRoute: StateFlow<AppRoute> = _currentRoute.asStateFlow()
+
+    private val _statusPill = MutableStateFlow<StatusPillEvent?>(null)
+    val statusPill: StateFlow<StatusPillEvent?> = _statusPill.asStateFlow()
+
+    private val _isPullRefreshing = MutableStateFlow(false)
+    val isPullRefreshing: StateFlow<Boolean> = _isPullRefreshing.asStateFlow()
+
+    private var pillDismissJob: Job? = null
+    private val dirWatchers = arrayOfNulls<FileObserver>(2)
+    private val watchedPaths = arrayOfNulls<String>(2)
+    private val watchDebounceJobs = arrayOfNulls<Job>(2)
+
+    fun showStatusPill(
+        msg: String,
+        icon: StatusPillIcon = StatusPillIcon.INFO,
+        durationMs: Long = if (icon == StatusPillIcon.ERROR || icon == StatusPillIcon.WARNING) 3400L else 2400L
+    ) {
+        val event = StatusPillEvent(message = msg, iconType = icon, durationMs = durationMs)
+        _statusPill.value = event
+        pillDismissJob?.cancel()
+        pillDismissJob = viewModelScope.launch {
+            delay(durationMs)
+            if (_statusPill.value?.id == event.id) {
+                _statusPill.value = null
+            }
+        }
+    }
+
+    fun dismissStatusPill() {
+        pillDismissJob?.cancel()
+        _statusPill.value = null
+    }
+
+    // Code viewer / editor state
+    private val _editorTitle = MutableStateFlow("")
+    val editorTitle: StateFlow<String> = _editorTitle.asStateFlow()
+    private val _editorPath = MutableStateFlow<String?>(null)
+    val editorPath: StateFlow<String?> = _editorPath.asStateFlow()
+    private val _editorContent = MutableStateFlow("")
+    val editorContent: StateFlow<String> = _editorContent.asStateFlow()
+    private val _editorReadOnly = MutableStateFlow(false)
+    val editorReadOnly: StateFlow<Boolean> = _editorReadOnly.asStateFlow()
+
+    // File Info & Hash state
+    private val _hashResult = MutableStateFlow<HashResultNative?>(null)
+    val hashResult: StateFlow<HashResultNative?> = _hashResult.asStateFlow()
+    private val _isComputingHash = MutableStateFlow(false)
+    val isComputingHash: StateFlow<Boolean> = _isComputingHash.asStateFlow()
+
+    // APK Inspector state
+    private val _apkMetadata = MutableStateFlow<ApkMetadata?>(null)
+    val apkMetadata: StateFlow<ApkMetadata?> = _apkMetadata.asStateFlow()
+
+    // Storage Analyzer & Duplicate Finder state
+    private val _analysisResult = MutableStateFlow<StorageAnalysisNative?>(null)
+    val analysisResult: StateFlow<StorageAnalysisNative?> = _analysisResult.asStateFlow()
+    private val _duplicateGroups = MutableStateFlow<List<DuplicateGroupNative>>(emptyList())
+    val duplicateGroups: StateFlow<List<DuplicateGroupNative>> = _duplicateGroups.asStateFlow()
+    private val _isAnalyzing = MutableStateFlow(false)
+    val isAnalyzing: StateFlow<Boolean> = _isAnalyzing.asStateFlow()
+
+    private var boundService: ArchiveOperationService? = null
+    private val pendingQueue = ArrayDeque<ArchiveJobSpec>()
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            val binder = service as? ArchiveOperationService.LocalBinder ?: return
+            boundService = binder.getService()
+            while (pendingQueue.isNotEmpty()) {
+                boundService?.enqueue(pendingQueue.removeFirst())
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            boundService = null
+        }
+    }
+
+    init {
+        bindOperationService()
+        viewModelScope.launch {
+            val prefs = settingsRepository.settings.first()
+            _panes.value = listOf(
+                PaneState(
+                    paneIndex = 0,
+                    currentPath = prefs.homeFolder,
+                    sortField = prefs.defaultSortField,
+                    sortAscending = prefs.sortAscending,
+                    showHidden = prefs.showHiddenFiles,
+                    isGrid = prefs.gridLayout
+                ),
+                PaneState(
+                    paneIndex = 1,
+                    currentPath = if (File(defaultDownload).exists()) defaultDownload else prefs.homeFolder,
+                    sortField = prefs.defaultSortField,
+                    sortAscending = prefs.sortAscending,
+                    showHidden = prefs.showHiddenFiles,
+                    isGrid = prefs.gridLayout
+                )
+            )
+            refreshPane(0)
+            refreshPane(1)
+            updateDirectoryWatcher(0)
+            updateDirectoryWatcher(1)
+        }
+
+        viewModelScope.launch {
+            ArchiveOperationService.completionEvents.collect {
+                silentRefreshAllPanes()
+                val op = ArchiveOperationService.operationState.value
+                val err = op.lastError
+                val msg = op.lastCompletionMessage
+                if (!err.isNullOrBlank()) {
+                    showStatusPill(err, StatusPillIcon.ERROR)
+                    clearOperationBanner()
+                } else if (!msg.isNullOrBlank()) {
+                    showStatusPill(msg, StatusPillIcon.CHECK)
+                    clearOperationBanner()
+                }
+            }
+        }
+    }
+
+    private fun bindOperationService() {
+        val intent = Intent(context, ArchiveOperationService::class.java)
+        context.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
+    fun enqueueJob(spec: ArchiveJobSpec) {
+        val svc = boundService
+        if (svc != null) {
+            svc.enqueue(spec)
+        } else {
+            pendingQueue.addLast(spec)
+            bindOperationService()
+        }
+    }
+
+    fun setActivePane(index: Int) {
+        _activePaneIndex.value = index.coerceIn(0, 1)
+    }
+
+    fun navigateToRoute(route: AppRoute) {
+        _currentRoute.value = route
+    }
+
+    fun dismissSheet() {
+        _activeSheet.value = null
+    }
+
+    fun openStorageSwitcher() {
+        _activeSheet.value = ActiveSheet.StorageSwitcher
+    }
+
+    fun getStorageLocations(): List<StorageLocation> = storageRepository.getAvailableStorageLocations()
+
+    fun showMessage(msg: String, icon: StatusPillIcon = StatusPillIcon.INFO) {
+        showStatusPill(msg, icon)
+    }
+
+    fun silentRefreshAllPanes() {
+        refreshPane(0, silent = true)
+        refreshPane(1, silent = true)
+    }
+
+    fun pullToRefresh(paneIndex: Int = _activePaneIndex.value) {
+        viewModelScope.launch {
+            _isPullRefreshing.value = true
+            refreshPane(paneIndex, silent = true)
+            delay(250)
+            _isPullRefreshing.value = false
+        }
+    }
+
+    fun rescanStorage(paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val path = pane.currentPath
+            val targets = buildList {
+                add(path)
+                File(path).listFiles()?.take(64)?.forEach { add(it.absolutePath) }
+            }.toTypedArray()
+            runCatching {
+                MediaScannerConnection.scanFile(context, targets, null, null)
+            }
+            withContext(Dispatchers.Main) {
+                refreshPane(paneIndex, silent = true)
+                showStatusPill("Storage rescanned", StatusPillIcon.CHECK)
+            }
+        }
+    }
+
+    private fun notifyMediaScanner(path: String) {
+        runCatching {
+            MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
+        }
+    }
+
+    private fun updateDirectoryWatcher(paneIndex: Int) {
+        if (paneIndex !in 0..1) return
+        val pane = _panes.value.getOrNull(paneIndex)
+        val targetPath = if (pane != null && pane.archiveContext == null && pane.safUri == null) {
+            pane.currentPath
+        } else null
+
+        if (watchedPaths[paneIndex] == targetPath && dirWatchers[paneIndex] != null) {
+            return
+        }
+
+        dirWatchers[paneIndex]?.stopWatching()
+        dirWatchers[paneIndex] = null
+        watchedPaths[paneIndex] = null
+
+        if (targetPath == null) return
+        val dir = File(targetPath)
+        if (!dir.exists() || !dir.isDirectory || !dir.canRead()) return
+
+        val mask = FileObserver.CREATE or
+            FileObserver.DELETE or
+            FileObserver.MOVED_FROM or
+            FileObserver.MOVED_TO or
+            FileObserver.CLOSE_WRITE or
+            FileObserver.ATTRIB
+
+        val observer = object : FileObserver(dir, mask) {
+            override fun onEvent(event: Int, path: String?) {
+                if ((event and mask) == 0) return
+                watchDebounceJobs[paneIndex]?.cancel()
+                watchDebounceJobs[paneIndex] = viewModelScope.launch {
+                    delay(180L)
+                    refreshPane(paneIndex, silent = true)
+                }
+            }
+        }
+        runCatching {
+            observer.startWatching()
+            dirWatchers[paneIndex] = observer
+            watchedPaths[paneIndex] = targetPath
+        }
+    }
+
+    fun refreshPane(paneIndex: Int = _activePaneIndex.value, silent: Boolean = false) {
+        val current = _panes.value.getOrNull(paneIndex) ?: return
+        viewModelScope.launch {
+            if (!silent) {
+                updatePane(paneIndex) { it.copy(isLoading = true, error = null) }
+            }
+            try {
+                val prefs = settings.value
+                val rawItems = if (current.archiveContext != null) {
+                    storageRepository.listVirtualArchiveLevel(
+                        current.archiveContext,
+                        current.archiveContext.internalPrefix
+                    )
+                } else {
+                    storageRepository.listDirectory(
+                        path = current.currentPath,
+                        safUri = current.safUri,
+                        useRootFallback = prefs.rootFallbackEnabled
+                    )
+                }
+                val filtered = applyFilterAndSort(rawItems, current, prefs.foldersFirst)
+                updatePane(paneIndex) { it.copy(items = filtered, isLoading = false, error = null) }
+                updateDirectoryWatcher(paneIndex)
+            } catch (t: Throwable) {
+                updatePane(paneIndex) {
+                    it.copy(isLoading = false, error = t.message ?: "Failed to read directory")
+                }
+            }
+        }
+    }
+
+    private fun applyFilterAndSort(
+        items: List<StorageNode>,
+        pane: PaneState,
+        foldersFirst: Boolean
+    ): List<StorageNode> {
+        val q = pane.searchQuery.trim().lowercase()
+        val filtered = items.filter { node ->
+            (pane.showHidden || !node.isHidden) &&
+                (q.isEmpty() || node.name.lowercase().contains(q))
+        }
+        val comparator = Comparator<StorageNode> { a, b ->
+            if (foldersFirst && a.isDirectory != b.isDirectory) {
+                return@Comparator if (a.isDirectory) -1 else 1
+            }
+            val cmp = when (pane.sortField) {
+                SortField.NAME -> a.name.compareTo(b.name, ignoreCase = true)
+                SortField.SIZE -> a.size.compareTo(b.size)
+                SortField.DATE -> a.lastModifiedMillis.compareTo(b.lastModifiedMillis)
+                SortField.EXTENSION -> a.extension.compareTo(b.extension, ignoreCase = true)
+                SortField.TYPE -> {
+                    val tA = typeRank(a)
+                    val tB = typeRank(b)
+                    if (tA != tB) tA.compareTo(tB) else a.name.compareTo(b.name, ignoreCase = true)
+                }
+            }
+            if (pane.sortAscending) cmp else -cmp
+        }
+        return filtered.sortedWith(comparator)
+    }
+
+    private fun typeRank(node: StorageNode): Int = when {
+        node.isDirectory -> 0
+        node.isArchive -> 1
+        node.isApk -> 2
+        node.isImage -> 3
+        node.isVideo -> 4
+        node.isTextOrCode -> 5
+        else -> 6
+    }
+
+    fun navigateToPath(path: String, safUri: Uri? = null, paneIndex: Int = _activePaneIndex.value) {
+        val primaryRoot = defaultRoot
+        val allowRoot = settings.value.allowRootTraversal && shizukuStatus.value.permissionGranted
+        val targetPath = if (!allowRoot && !path.startsWith(primaryRoot) && !path.startsWith("/storage/")) {
+            primaryRoot
+        } else {
+            path
+        }
+        updatePane(paneIndex) {
+            it.copy(
+                currentPath = targetPath,
+                safUri = safUri,
+                archiveContext = null,
+                selectedIds = emptySet(),
+                searchQuery = ""
+            )
+        }
+        refreshPane(paneIndex)
+    }
+
+    fun navigateBreadcrumb(segment: BreadcrumbSegment, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        if (segment.archiveInternalPrefix != null && pane.archiveContext != null) {
+            val updatedArc = pane.archiveContext.copy(internalPrefix = segment.archiveInternalPrefix)
+            updatePane(paneIndex) {
+                it.copy(archiveContext = updatedArc, selectedIds = emptySet())
+            }
+            refreshPane(paneIndex)
+        } else {
+            navigateToPath(segment.targetPath, pane.safUri, paneIndex)
+        }
+    }
+
+    fun navigateUp(paneIndex: Int = _activePaneIndex.value): Boolean {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return false
+        val arc = pane.archiveContext
+        if (arc != null) {
+            val prefix = arc.internalPrefix.trim('/')
+            if (prefix.isEmpty()) {
+                val parent = File(arc.archivePath).parent ?: defaultRoot
+                navigateToPath(parent, arc.safUri, paneIndex)
+            } else {
+                val parentInternal = prefix.substringBeforeLast('/', "")
+                updatePane(paneIndex) {
+                    it.copy(archiveContext = arc.copy(internalPrefix = parentInternal), selectedIds = emptySet())
+                }
+                refreshPane(paneIndex)
+            }
+            return true
+        }
+        val current = pane.currentPath
+        val primaryRoot = defaultRoot
+        val allowRoot = settings.value.allowRootTraversal && shizukuStatus.value.permissionGranted
+
+        if (!allowRoot) {
+            if (current == primaryRoot || current == "/storage/emulated/0" || current == "/storage/emulated/sdcard" || current == "/storage/emulated") {
+                return false
+            }
+            val parent = File(current).parent ?: return false
+            if (!parent.startsWith(primaryRoot) && parent != primaryRoot && !parent.startsWith("/storage/")) {
+                return false
+            }
+            navigateToPath(parent, null, paneIndex)
+            return true
+        } else {
+            if (current == "/") return false
+            val parent = File(current).parent ?: return false
+            navigateToPath(parent, null, paneIndex)
+            return true
+        }
+    }
+
+    fun onNodeClicked(node: StorageNode, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        if (pane.hasSelection) {
+            toggleSelection(node.id, paneIndex)
+            return
+        }
+        if (node.isDirectory) {
+            if (node.backend == BackendKind.ARCHIVE_VIRTUAL && pane.archiveContext != null) {
+                val nextPrefix = node.archiveInternalPath.orEmpty()
+                updatePane(paneIndex) {
+                    it.copy(archiveContext = pane.archiveContext.copy(internalPrefix = nextPrefix))
+                }
+                refreshPane(paneIndex)
+            } else {
+                navigateToPath(node.path, node.safUri, paneIndex)
+            }
+            return
+        }
+
+        if (node.backend == BackendKind.ARCHIVE_VIRTUAL && pane.archiveContext != null) {
+            openVirtualEntryPreview(pane.archiveContext, node)
+            return
+        }
+
+        if (node.isApk) {
+            openApkInspector(node)
+            return
+        }
+
+        if (node.isImage) {
+            _activeSheet.value = ActiveSheet.ImageActions(node)
+            return
+        }
+
+        if (node.isArchive) {
+            when (settings.value.archiveTapBehavior) {
+                ArchiveTapBehavior.OPEN_IN_PLACE -> openArchiveInPlace(node, null, paneIndex)
+                ArchiveTapBehavior.SHOW_MENU -> _activeSheet.value = ActiveSheet.ArchiveActions(node)
+                ArchiveTapBehavior.EXTRACT_HERE -> extractHere(node, null)
+            }
+            return
+        }
+
+        if (node.isTextOrCode) {
+            openCodeEditor(node)
+            return
+        }
+
+        _activeSheet.value = ActiveSheet.FileActions(node)
+    }
+
+    fun openNodeLongClick(node: StorageNode, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        if (pane.hasSelection) {
+            toggleSelection(node.id, paneIndex)
+            return
+        }
+        if (node.isDirectory) {
+            _activeSheet.value = ActiveSheet.FolderActions(node)
+        } else if (node.isApk) {
+            openApkInspector(node)
+        } else if (node.isImage) {
+            _activeSheet.value = ActiveSheet.ImageActions(node)
+        } else if (node.isArchive) {
+            _activeSheet.value = ActiveSheet.ArchiveActions(node)
+        } else {
+            _activeSheet.value = ActiveSheet.FileActions(node)
+        }
+    }
+
+    fun compressNodeQuick(node: StorageNode, format: String) {
+        _activeSheet.value = null
+        val parent = File(node.path).parent ?: defaultRoot
+        val ext = if (format == "zip") "zip" else "7z"
+        val outputPath = "$parent/${node.name}.$ext"
+        val spec = ArchiveJobSpec.Compress(
+            title = "Compressing ${node.name}",
+            outputPath = outputPath,
+            sourcePaths = listOf(node.path),
+            format = ext,
+            level = if (ext == "zip") settings.value.defaultZipLevel else settings.value.default7zLevel,
+            method = if (ext == "zip") "DEFLATE" else "LZMA2",
+            solid = ext == "7z",
+            threads = settings.value.workerThreads
+        )
+        enqueueJob(spec)
+    }
+
+    fun openArchiveInPlace(
+        node: StorageNode,
+        password: String? = null,
+        paneIndex: Int = _activePaneIndex.value
+    ) {
+        _activeSheet.value = null
+        viewModelScope.launch {
+            updatePane(paneIndex) { it.copy(isLoading = true) }
+            try {
+                val listing = storageRepository.openArchiveContext(
+                    archivePath = node.path,
+                    password = password,
+                    encoding = settings.value.zipFilenameEncoding,
+                    safUri = node.safUri
+                )
+                val arc = ArchiveContext(
+                    archivePath = node.path,
+                    internalPrefix = "",
+                    format = listing.format,
+                    password = password,
+                    safUri = node.safUri,
+                    allEntries = listing.entries
+                )
+                updatePane(paneIndex) {
+                    it.copy(
+                        currentPath = node.path,
+                        archiveContext = arc,
+                        selectedIds = emptySet(),
+                        isLoading = false
+                    )
+                }
+                refreshPane(paneIndex)
+            } catch (t: Throwable) {
+                updatePane(paneIndex) { it.copy(isLoading = false) }
+                if (t.message?.contains("Password", ignoreCase = true) == true) {
+                    _activeSheet.value = ActiveSheet.PasswordPrompt(node, "BROWSE")
+                } else {
+                    showStatusPill(t.message ?: "Unable to open archive", StatusPillIcon.ERROR)
+                }
+            }
+        }
+    }
+
+    private fun openVirtualEntryPreview(arc: ArchiveContext, node: StorageNode) {
+        val internal = node.archiveInternalPath ?: return
+        viewModelScope.launch {
+            try {
+                val maxBytes = settings.value.directStreamThresholdMb.coerceIn(1, 64) * 1024 * 1024
+                val bytes = storageRepository.readArchiveEntryBytes(
+                    archivePath = arc.archivePath,
+                    internalPath = internal,
+                    password = arc.password,
+                    safUri = arc.safUri,
+                    maxBytes = maxBytes
+                )
+                _editorTitle.value = "${node.name} (In-Archive)"
+                _editorPath.value = null
+                _editorContent.value = bytes.decodeToString()
+                _editorReadOnly.value = true
+                _currentRoute.value = AppRoute.CODE_EDITOR
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "Failed to stream entry", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun openCodeEditor(node: StorageNode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val text = File(node.path).readText()
+                _editorTitle.value = node.name
+                _editorPath.value = node.path
+                _editorContent.value = text
+                _editorReadOnly.value = false
+                _currentRoute.value = AppRoute.CODE_EDITOR
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "Cannot open file", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun saveEditorContent(newText: String) {
+        val path = _editorPath.value ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                File(path).writeText(newText)
+            }.onSuccess {
+                _editorContent.value = newText
+                showStatusPill("Saved ${File(path).name}", StatusPillIcon.CHECK)
+                refreshPane(silent = true)
+            }.onFailure {
+                showStatusPill("Save failed: ${it.message}", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun toggleSelection(nodeId: String, paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { pane ->
+            val next = if (nodeId in pane.selectedIds) pane.selectedIds - nodeId else pane.selectedIds + nodeId
+            pane.copy(selectedIds = next)
+        }
+    }
+
+    fun selectAll(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { pane ->
+            pane.copy(selectedIds = pane.items.map { it.id }.toSet())
+        }
+    }
+
+    fun invertSelection(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { pane ->
+            val all = pane.items.map { it.id }.toSet()
+            pane.copy(selectedIds = all - pane.selectedIds)
+        }
+    }
+
+    fun clearSelection(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(selectedIds = emptySet()) }
+    }
+
+    fun updateSearchQuery(query: String, paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(searchQuery = query) }
+        refreshPane(paneIndex)
+    }
+
+    fun setSort(field: SortField, paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { pane ->
+            val asc = if (pane.sortField == field) !pane.sortAscending else true
+            pane.copy(sortField = field, sortAscending = asc)
+        }
+        refreshPane(paneIndex)
+    }
+
+    fun toggleSortDirection(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(sortAscending = !it.sortAscending) }
+        refreshPane(paneIndex)
+    }
+
+    fun toggleHiddenFiles(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(showHidden = !it.showHidden) }
+        refreshPane(paneIndex)
+    }
+
+    fun toggleGridLayout(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(isGrid = !it.isGrid) }
+    }
+
+    fun setClipboard(
+        mode: ClipboardMode,
+        paneIndex: Int = _activePaneIndex.value,
+        explicitNodes: List<StorageNode>? = null
+    ) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        val nodes = explicitNodes ?: pane.selectedNodes
+        if (nodes.isEmpty()) return
+        _clipboard.value = ClipboardState(mode, nodes, pane.currentPath)
+        showStatusPill(
+            "${nodes.size} item(s) ready to ${if (mode == ClipboardMode.COPY) "copy" else "move"}",
+            StatusPillIcon.CHECK
+        )
+    }
+
+    fun clearClipboardAndSelection(paneIndex: Int = _activePaneIndex.value) {
+        _clipboard.value = null
+        clearSelection(paneIndex)
+    }
+
+    fun pasteClipboard(targetPaneIndex: Int = _activePaneIndex.value) {
+        val clip = _clipboard.value ?: return
+        val targetPane = _panes.value.getOrNull(targetPaneIndex) ?: return
+        if (targetPane.isInArchive && targetPane.archiveContext != null) {
+            val pairs = clip.items.map { it.path to it.name }
+            enqueueJob(
+                ArchiveJobSpec.ModifyArchive(
+                    title = "Adding to ${File(targetPane.archiveContext.archivePath).name}",
+                    archivePath = targetPane.archiveContext.archivePath,
+                    addPairs = pairs,
+                    password = targetPane.archiveContext.password
+                )
+            )
+            _clipboard.value = null
+            clearSelection(targetPaneIndex)
+            showStatusPill("Adding ${clip.items.size} item(s) to archive", StatusPillIcon.ARCHIVE)
+            return
+        }
+        enqueueJob(
+            ArchiveJobSpec.CopyOrMove(
+                title = if (clip.mode == ClipboardMode.MOVE) "Moving items" else "Copying items",
+                sources = clip.items,
+                destDir = targetPane.currentPath,
+                move = clip.mode == ClipboardMode.MOVE,
+                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024
+            )
+        )
+        showStatusPill(
+            if (clip.mode == ClipboardMode.MOVE) "Moved ${clip.items.size} item(s)" else "Copied ${clip.items.size} item(s)",
+            StatusPillIcon.CHECK
+        )
+        _clipboard.value = null
+        clearSelection(targetPaneIndex)
+    }
+
+    fun moveSelectedToOtherPane(fromPaneIndex: Int = _activePaneIndex.value) {
+        val fromPane = _panes.value.getOrNull(fromPaneIndex) ?: return
+        val toPaneIndex = if (fromPaneIndex == 0) 1 else 0
+        val items = fromPane.selectedNodes
+        if (items.isEmpty()) return
+        moveNodesToPane(items, toPaneIndex, clearSourcePaneIndex = fromPaneIndex)
+    }
+
+    fun moveNodesByIdsToPane(
+        nodePaths: List<String>,
+        sourcePaneIndex: Int,
+        targetPaneIndex: Int
+    ) {
+        if (sourcePaneIndex == targetPaneIndex) return
+        val fromPane = _panes.value.getOrNull(sourcePaneIndex) ?: return
+        val pathSet = nodePaths.toSet()
+        val matched = fromPane.items.filter { it.path in pathSet }
+        if (matched.isEmpty()) return
+        moveNodesToPane(matched, targetPaneIndex, clearSourcePaneIndex = sourcePaneIndex)
+    }
+
+    private fun moveNodesToPane(
+        items: List<StorageNode>,
+        toPaneIndex: Int,
+        clearSourcePaneIndex: Int? = null
+    ) {
+        val toPane = _panes.value.getOrNull(toPaneIndex) ?: return
+        if (toPane.isInArchive) {
+            val arc = toPane.archiveContext
+            if (arc != null) {
+                enqueueJob(
+                    ArchiveJobSpec.ModifyArchive(
+                        title = "Adding ${items.size} item(s) to ${File(arc.archivePath).name}",
+                        archivePath = arc.archivePath,
+                        addPairs = items.map { it.path to it.name },
+                        password = arc.password
+                    )
+                )
+                clearSourcePaneIndex?.let { clearSelection(it) }
+            } else {
+                showStatusPill("Cannot drop directly into virtual archive folder", StatusPillIcon.WARNING)
+            }
+            return
+        }
+        enqueueJob(
+            ArchiveJobSpec.CopyOrMove(
+                title = "Moving ${items.size} item(s) to ${File(toPane.currentPath).name}",
+                sources = items,
+                destDir = toPane.currentPath,
+                move = true,
+                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024
+            )
+        )
+        clearSourcePaneIndex?.let { clearSelection(it) }
+    }
+
+    fun deleteSelected(paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        val nodes = pane.selectedNodes
+        if (nodes.isEmpty()) return
+
+        if (pane.archiveContext != null) {
+            val internalDeletes = nodes.mapNotNull { it.archiveInternalPath }
+            enqueueJob(
+                ArchiveJobSpec.ModifyArchive(
+                    title = "Removing entries from ${File(pane.archiveContext.archivePath).name}",
+                    archivePath = pane.archiveContext.archivePath,
+                    deleteEntries = internalDeletes,
+                    password = pane.archiveContext.password
+                )
+            )
+            clearSelection(paneIndex)
+            return
+        }
+
+        viewModelScope.launch {
+            val ok = storageRepository.deleteNodes(nodes)
+            clearSelection(paneIndex)
+            refreshPane(paneIndex, silent = true)
+            if (ok) {
+                showStatusPill("Deleted ${nodes.size} item(s)", StatusPillIcon.DELETE)
+            } else {
+                showStatusPill("Some items could not be deleted", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun createNewFolder(name: String, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val target = "${pane.currentPath.trimEnd('/')}/$name"
+            val ok = storageRepository.createFolder(target, pane.safUri, name)
+            refreshPane(paneIndex, silent = true)
+            if (ok) {
+                notifyMediaScanner(target)
+                showStatusPill("Created folder \"$name\"", StatusPillIcon.CHECK)
+            } else {
+                showStatusPill("Failed to create folder", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun createNewFile(name: String, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val target = "${pane.currentPath.trimEnd('/')}/$name"
+            val ok = storageRepository.createFile(target, pane.safUri, name)
+            refreshPane(paneIndex, silent = true)
+            if (ok) {
+                notifyMediaScanner(target)
+                showStatusPill("Created file \"$name\"", StatusPillIcon.CHECK)
+            } else {
+                showStatusPill("Failed to create file", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun openCreateArchiveSheetForNodes(nodes: List<StorageNode>, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        val available = pane.items.filter { it.backend != BackendKind.ARCHIVE_VIRTUAL }
+        _activeSheet.value = ActiveSheet.CreateArchive(
+            sources = nodes,
+            availableItems = available,
+            destDir = pane.currentPath
+        )
+    }
+
+    fun openCreateArchiveSheet(paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        openCreateArchiveSheetForNodes(pane.selectedNodes, paneIndex)
+    }
+
+    fun openExtractToPicker(node: StorageNode) {
+        _activeSheet.value = ActiveSheet.ExtractToPicker(node)
+    }
+
+    fun openFileInfoSheet(node: StorageNode) {
+        _hashResult.value = null
+        _activeSheet.value = ActiveSheet.FileInfoAndHash(node)
+    }
+
+    fun computeHashes(node: StorageNode) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isComputingHash.value = true
+            try {
+                val fd = storageRepository.fdBridge.openDetachedReadFd(node, storageRepository.shizukuBackend)
+                val opId = nativeEngine.createOperation()
+                val res = nativeEngine.computeHashesFd(opId, fd)
+                nativeEngine.releaseOperation(opId)
+                _hashResult.value = res
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "Hash calculation failed", StatusPillIcon.ERROR)
+            } finally {
+                _isComputingHash.value = false
+            }
+        }
+    }
+
+    fun openApkInspector(node: StorageNode) {
+        _apkMetadata.value = null
+        _activeSheet.value = ActiveSheet.ApkActions(node)
+        viewModelScope.launch {
+            try {
+                val fd = storageRepository.fdBridge.openDetachedReadFd(node, storageRepository.shizukuBackend)
+                val meta = apkInstallerManager.inspect(node.path, fd)
+                _apkMetadata.value = meta
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "APK inspection failed", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun installApk(path: String) {
+        viewModelScope.launch {
+            val ok = apkInstallerManager.installPackage(
+                path = path,
+                preferShizuku = settings.value.shizukuBridgeEnabled
+            )
+            showStatusPill(
+                if (ok) "Installer session started" else "Failed to start installer",
+                if (ok) StatusPillIcon.CHECK else StatusPillIcon.ERROR
+            )
+        }
+    }
+
+    fun openBatchRenameSheet(paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex) ?: return
+        if (pane.selectedNodes.isEmpty()) return
+        _activeSheet.value = ActiveSheet.BatchRename(pane.selectedNodes)
+    }
+
+    fun applyBatchRename(renames: List<Pair<StorageNode, String>>, paneIndex: Int = _activePaneIndex.value) {
+        viewModelScope.launch {
+            var count = 0
+            for ((node, newName) in renames) {
+                if (newName.isNotBlank() && newName != node.name && storageRepository.renameNode(node, newName)) {
+                    count++
+                }
+            }
+            _activeSheet.value = null
+            clearSelection(paneIndex)
+            refreshPane(paneIndex, silent = true)
+            showStatusPill("Renamed $count file(s)", StatusPillIcon.CHECK)
+        }
+    }
+
+    fun openRenamePrompt(node: StorageNode) {
+        _activeSheet.value = ActiveSheet.RenamePrompt(node)
+    }
+
+    fun deleteSingleNode(node: StorageNode, paneIndex: Int = _activePaneIndex.value) {
+        viewModelScope.launch {
+            if (node.backend == BackendKind.ARCHIVE_VIRTUAL) {
+                val pane = _panes.value.getOrNull(paneIndex)
+                val arc = pane?.archiveContext
+                val internal = node.archiveInternalPath
+                if (arc != null && internal != null) {
+                    enqueueJob(
+                        ArchiveJobSpec.ModifyArchive(
+                            title = "Removing ${node.name}",
+                            archivePath = arc.archivePath,
+                            deleteEntries = listOf(internal),
+                            password = arc.password
+                        )
+                    )
+                    _activeSheet.value = null
+                    return@launch
+                }
+            }
+            val ok = storageRepository.deleteNodes(listOf(node))
+            _activeSheet.value = null
+            refreshPane(paneIndex, silent = true)
+            if (ok) {
+                showStatusPill("Deleted ${node.name}", StatusPillIcon.DELETE)
+            } else {
+                showStatusPill("Could not delete ${node.name}", StatusPillIcon.ERROR)
+            }
+        }
+    }
+
+    fun renameNodeSingle(node: StorageNode, newName: String, paneIndex: Int = _activePaneIndex.value) {
+        viewModelScope.launch {
+            if (newName.isNotBlank() && newName != node.name) {
+                val ok = storageRepository.renameNode(node, newName)
+                _activeSheet.value = null
+                refreshPane(paneIndex, silent = true)
+                if (ok) {
+                    showStatusPill("Renamed to $newName", StatusPillIcon.CHECK)
+                } else {
+                    showStatusPill("Rename failed", StatusPillIcon.ERROR)
+                }
+            }
+        }
+    }
+
+    fun openFileExternally(node: StorageNode) {
+        val uri = node.safUri ?: runCatching {
+            androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                File(node.path)
+            )
+        }.getOrNull() ?: return
+        val mimeType = context.contentResolver.getType(uri) ?: "*/*"
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure {
+            showStatusPill("No app available to open ${node.name}", StatusPillIcon.WARNING)
+        }
+    }
+
+    fun shareNode(node: StorageNode) {
+        val uri = node.safUri ?: runCatching {
+            androidx.core.content.FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                File(node.path)
+            )
+        }.getOrNull() ?: return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, "Share ${node.name}").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(chooser)
+        }
+    }
+
+    fun extractHere(node: StorageNode, password: String? = null) {
+        _activeSheet.value = null
+        val dest = File(node.path).parent ?: defaultRoot
+        enqueueJob(
+            ArchiveJobSpec.Extract(
+                title = "Extracting ${node.name}",
+                archivePath = node.path,
+                safUri = node.safUri,
+                destDir = dest,
+                password = password,
+                encoding = settings.value.zipFilenameEncoding,
+                overwrite = settings.value.overwritePolicy != OverwritePolicy.SKIP
+            )
+        )
+    }
+
+    fun extractToSubfolder(node: StorageNode, password: String? = null) {
+        _activeSheet.value = null
+        val parent = File(node.path).parent ?: defaultRoot
+        val folderName = node.name.substringBeforeLast('.')
+        val dest = "$parent/$folderName"
+        enqueueJob(
+            ArchiveJobSpec.Extract(
+                title = "Extracting ${node.name}",
+                archivePath = node.path,
+                safUri = node.safUri,
+                destDir = dest,
+                password = password,
+                encoding = settings.value.zipFilenameEncoding,
+                overwrite = settings.value.overwritePolicy != OverwritePolicy.SKIP
+            )
+        )
+    }
+
+    fun extractToCustomPath(node: StorageNode, destDir: String, password: String? = null) {
+        _activeSheet.value = null
+        enqueueJob(
+            ArchiveJobSpec.Extract(
+                title = "Extracting ${node.name}",
+                archivePath = node.path,
+                safUri = node.safUri,
+                destDir = destDir,
+                password = password,
+                encoding = settings.value.zipFilenameEncoding,
+                overwrite = settings.value.overwritePolicy != OverwritePolicy.SKIP
+            )
+        )
+    }
+
+    fun testArchive(node: StorageNode, password: String? = null) {
+        _activeSheet.value = null
+        enqueueJob(
+            ArchiveJobSpec.TestArchive(
+                title = "Testing ${node.name}",
+                archivePath = node.path,
+                safUri = node.safUri,
+                password = password,
+                encoding = settings.value.zipFilenameEncoding
+            )
+        )
+    }
+
+    fun toggleBookmark(path: String) {
+        viewModelScope.launch {
+            settingsRepository.toggleBookmark(path)
+        }
+    }
+
+    fun openStorageAnalyzer(paneIndex: Int = _activePaneIndex.value) {
+        val rootPath = _panes.value.getOrNull(paneIndex)?.currentPath ?: defaultRoot
+        _currentRoute.value = AppRoute.STORAGE_ANALYZER
+        runStorageAnalysis(rootPath)
+    }
+
+    fun runStorageAnalysis(rootPath: String) {
+        viewModelScope.launch {
+            _isAnalyzing.value = true
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val opId = nativeEngine.createOperation()
+                    val analysis = nativeEngine.analyzeDirectory(opId, rootPath)
+                    nativeEngine.releaseOperation(opId)
+                    analysis
+                }
+                _analysisResult.value = res
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "Analysis failed", StatusPillIcon.ERROR)
+            } finally {
+                _isAnalyzing.value = false
+            }
+        }
+    }
+
+    fun runDuplicateScan(rootPath: String, minSizeBytes: Long = 1024L) {
+        viewModelScope.launch {
+            _isAnalyzing.value = true
+            try {
+                val groups = withContext(Dispatchers.IO) {
+                    val opId = nativeEngine.createOperation()
+                    val res = nativeEngine.findDuplicates(opId, rootPath, minSizeBytes)
+                    nativeEngine.releaseOperation(opId)
+                    res
+                }
+                _duplicateGroups.value = groups
+            } catch (t: Throwable) {
+                showStatusPill(t.message ?: "Duplicate scan failed", StatusPillIcon.ERROR)
+            } finally {
+                _isAnalyzing.value = false
+            }
+        }
+    }
+
+    fun deleteDuplicateFiles(paths: List<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var count = 0
+            for (p in paths) {
+                if (File(p).delete()) count++
+            }
+            _duplicateGroups.value = _duplicateGroups.value.mapNotNull { g ->
+                val remaining = g.paths.filterNot { it in paths }
+                if (remaining.size > 1) g.copy(paths = remaining) else null
+            }
+            showStatusPill("Cleaned $count duplicate file(s)", StatusPillIcon.DELETE)
+            refreshPane(0, silent = true)
+            refreshPane(1, silent = true)
+        }
+    }
+
+    fun toggleOperationPause() = boundService?.togglePause()
+    fun cancelOperation() = boundService?.cancelCurrent()
+    fun clearOperationBanner() = boundService?.clearBanner()
+
+    fun requestShizukuPermission() = storageRepository.shizukuBackend.requestPermission()
+    fun refreshShizuku() = storageRepository.shizukuBackend.refreshStatus()
+
+    private inline fun updatePane(index: Int, transform: (PaneState) -> PaneState) {
+        val list = _panes.value.toMutableList()
+        if (index in list.indices) {
+            list[index] = transform(list[index])
+            _panes.value = list
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        dirWatchers.forEachIndexed { idx, observer ->
+            observer?.stopWatching()
+            dirWatchers[idx] = null
+        }
+        runCatching { context.unbindService(serviceConnection) }
+    }
+}
