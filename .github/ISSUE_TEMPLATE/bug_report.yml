@@ -1,0 +1,57 @@
+name: Bug Report
+description: Report a crash, archive engine issue, or UI bug in Arca
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug in Arca!
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce this behavior?
+      placeholder: |
+        1. Open Arca and navigate to '...'
+        2. Tap '...'
+        3. Observe error
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Arca Version
+      placeholder: "e.g., 1.0.0 (versionCode 1)"
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version & Device
+      placeholder: "e.g., Android 15 (API 35), Pixel 8"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Storage Backend
+      options:
+        - POSIX (Internal Storage)
+        - SAF (Storage Access Framework)
+        - Shizuku (Android/data or Android/obb)
+        - Root (su)
+        - Archive Virtual Browser
+    validations:
+      required: true

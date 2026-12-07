@@ -1,0 +1,20 @@
+name: Feature Request
+description: Suggest an enhancement or new archive/file management capability
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: Describe the feature you would like to see in Arca.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation / Use Case
+      description: Why is this feature useful, and how does it fit Arca's offline-first design?
+    validations:
+      required: true
