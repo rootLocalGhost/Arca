@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="folderBack" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#22B55B" />
+      <stop offset="100%" stop-color="#137538" />
+    </linearGradient>
+
+    <linearGradient id="folderFront" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4DFF88" />
+      <stop offset="100%" stop-color="#1ED760" />
+    </linearGradient>
+
+    <linearGradient id="strapGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#143820" />
+      <stop offset="100%" stop-color="#0B2213" />
+    </linearGradient>
+
+    <linearGradient id="buckleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E6FFF0" />
+      <stop offset="100%" stop-color="#A6F7C2" />
+    </linearGradient>
+  </defs>
+
+  <path d="M108 176
+           C108 153.9 125.9 136 148 136
+           H214
+           C226.4 136 238.1 141.7 245.7 151.5
+           L262 172
+           H364
+           C386.1 172 404 189.9 404 212
+           V344
+           C404 366.1 386.1 384 364 384
+           H148
+           C125.9 384 108 366.1 108 344
+           Z" fill="url(#folderBack)" />
+
+  <rect x="136" y="182" width="240" height="44" rx="14" fill="#E8FFF0" fill-opacity="0.92" />
+
+  <rect x="108" y="204" width="296" height="180" rx="36" fill="url(#folderFront)" />
+
+  
+  <rect x="234" y="204" width="44" height="180" fill="url(#strapGrad)" />
+
+  
+  <path d="M168 272 L192 294 L168 316" fill="none" stroke="#0B2213" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M344 272 L320 294 L344 316" fill="none" stroke="#0B2213" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+
+  
+  <rect x="224" y="262" width="64" height="64" rx="18" fill="url(#buckleGrad)" />
+  <rect x="242" y="280" width="28" height="28" rx="8" fill="#0B2213" />
+</svg>

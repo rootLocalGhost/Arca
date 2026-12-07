@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="Arca — Material 3 Expressive Archive & File Manager">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#07130C" />
+      <stop offset="55%" stop-color="#0C2115" />
+      <stop offset="100%" stop-color="#0A1B12" />
+    </linearGradient>
+
+    <radialGradient id="glowLeft" cx="18%" cy="45%" r="48%">
+      <stop offset="0%" stop-color="#1ED760" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#1ED760" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="glowRight" cx="84%" cy="35%" r="45%">
+      <stop offset="0%" stop-color="#4DFF88" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#4DFF88" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="folderBack" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#22B55B" />
+      <stop offset="100%" stop-color="#137538" />
+    </linearGradient>
+
+    <linearGradient id="folderFront" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4DFF88" />
+      <stop offset="100%" stop-color="#1ED760" />
+    </linearGradient>
+
+    <linearGradient id="strapGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#143820" />
+      <stop offset="100%" stop-color="#0B2213" />
+    </linearGradient>
+
+    <linearGradient id="buckleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E6FFF0" />
+      <stop offset="100%" stop-color="#A6F7C2" />
+    </linearGradient>
+
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#13291C" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#0E1F15" stop-opacity="0.96" />
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="420" rx="28" fill="url(#bgGrad)" />
+  <rect width="1200" height="420" rx="28" fill="url(#glowLeft)" />
+  <rect width="1200" height="420" rx="28" fill="url(#glowRight)" />
+  <rect x="1" y="1" width="1198" height="418" rx="27" fill="none" stroke="#22B55B" stroke-opacity="0.22" stroke-width="2" />
+
+  <!-- Subtle grid dots -->
+  <g fill="#4DFF88" fill-opacity="0.08">
+    <circle cx="64" cy="56" r="2" /><circle cx="96" cy="56" r="2" /><circle cx="128" cy="56" r="2" />
+    <circle cx="64" cy="88" r="2" /><circle cx="96" cy="88" r="2" /><circle cx="128" cy="88" r="2" />
+    <circle cx="1072" cy="340" r="2" /><circle cx="1104" cy="340" r="2" /><circle cx="1136" cy="340" r="2" />
+    <circle cx="1072" cy="372" r="2" /><circle cx="1104" cy="372" r="2" /><circle cx="1136" cy="372" r="2" />
+  </g>
+
+  <!-- Launcher Icon Container -->
+  <g transform="translate(72, 108)">
+    <rect x="0" y="0" width="196" height="196" rx="48" fill="#10291B" stroke="#22B55B" stroke-opacity="0.35" stroke-width="2" />
+    <g transform="translate(18, 18) scale(0.3125)">
+      <path d="M108 176 C108 153.9 125.9 136 148 136 H214 C226.4 136 238.1 141.7 245.7 151.5 L262 172 H364 C386.1 172 404 189.9 404 212 V344 C404 366.1 386.1 384 364 384 H148 C125.9 384 108 366.1 108 344 Z" fill="url(#folderBack)" />
+      <rect x="136" y="182" width="240" height="44" rx="14" fill="#E8FFF0" fill-opacity="0.92" />
+      <rect x="108" y="204" width="296" height="180" rx="36" fill="url(#folderFront)" />
+      <rect x="234" y="204" width="44" height="180" fill="url(#strapGrad)" />
+      <path d="M168 272 L192 294 L168 316" fill="none" stroke="#0B2213" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M344 272 L320 294 L344 316" fill="none" stroke="#0B2213" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="224" y="262" width="64" height="64" rx="18" fill="url(#buckleGrad)" />
+      <rect x="242" y="280" width="28" height="28" rx="8" fill="#0B2213" />
+    </g>
+  </g>
+
+  <!-- Title & Pills -->
+  <g transform="translate(304, 114)">
+    <!-- Version & Platform Pills -->
+    <rect x="0" y="0" width="84" height="28" rx="14" fill="#1ED760" fill-opacity="0.18" stroke="#4DFF88" stroke-opacity="0.45" stroke-width="1" />
+    <text x="42" y="19" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#89FFB0">v1.0.0</text>
+
+    <rect x="96" y="0" width="196" height="28" rx="14" fill="#183625" stroke="#22B55B" stroke-opacity="0.35" stroke-width="1" />
+    <text x="194" y="19" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600" fill="#BFEAD0">Material 3 Expressive</text>
+
+    <rect x="304" y="0" width="118" height="28" rx="14" fill="#183625" stroke="#22B55B" stroke-opacity="0.35" stroke-width="1" />
+    <text x="363" y="19" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600" fill="#BFEAD0">Rust JNI Core</text>
+
+    <!-- Main Heading -->
+    <text x="0" y="92" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="62" font-weight="800" letter-spacing="-1.5" fill="#F2FFF6">Arca</text>
+    <text x="0" y="132" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="20" font-weight="500" fill="#B7DEC5">Offline-first archive engine &amp; file manager for Android</text>
+    <text x="0" y="164" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="400" fill="#7FB392">ZIP · 7z · RAR · TAR · ZSTD · XZ · Shizuku · Split APK · BLAKE3</text>
+  </g>
+
+  <!-- Minimal UI Preview Card -->
+  <g transform="translate(772, 64)">
+    <rect x="0" y="0" width="364" height="292" rx="28" fill="url(#cardGrad)" stroke="#22B55B" stroke-opacity="0.32" stroke-width="1.5" />
+
+    <!-- Top Pill Bar inside Preview -->
+    <rect x="20" y="20" width="324" height="38" rx="19" fill="#193826" />
+    <circle cx="42" cy="39" r="7" fill="#4DFF88" />
+    <text x="60" y="44" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#E6FFF0">/storage/emulated/0</text>
+    <rect x="272" y="28" width="60" height="22" rx="11" fill="#1ED760" fill-opacity="0.22" />
+    <text x="302" y="43" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#89FFB0">16 KB</text>
+
+    <!-- Row 1: Archive -->
+    <rect x="20" y="74" width="324" height="58" rx="16" fill="#163021" />
+    <rect x="34" y="87" width="32" height="32" rx="10" fill="#1ED760" fill-opacity="0.22" />
+    <path d="M44 97 H56 M44 103 H56 M44 109 H52" stroke="#4DFF88" stroke-width="2.2" stroke-linecap="round" />
+    <text x="78" y="100" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#F2FFF6">release-bundle.7z</text>
+    <text x="78" y="119" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#8CC4A0">LZMA2 · 42.8 MB · Encrypted</text>
+
+    <!-- Row 2: Shizuku Folder -->
+    <rect x="20" y="142" width="324" height="58" rx="16" fill="#13281C" />
+    <rect x="34" y="155" width="32" height="32" rx="10" fill="#4DFF88" fill-opacity="0.16" />
+    <rect x="42" y="164" width="16" height="13" rx="3" fill="#4DFF88" />
+    <text x="78" y="168" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#E6FFF0">Android/data</text>
+    <text x="78" y="187" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#8CC4A0">Shizuku FD Bridge · Read/Write</text>
+
+    <!-- Row 3: Hash & APK -->
+    <rect x="20" y="210" width="324" height="58" rx="16" fill="#13281C" />
+    <rect x="34" y="223" width="32" height="32" rx="10" fill="#A6F7C2" fill-opacity="0.16" />
+    <circle cx="50" cy="239" r="7" fill="none" stroke="#A6F7C2" stroke-width="2" />
+    <text x="78" y="236" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#E6FFF0">app-universal.apks</text>
+    <text x="78" y="255" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="11.5" fill="#8CC4A0">Split APK · BLAKE3 Verified</text>
+  </g>
+</svg>
