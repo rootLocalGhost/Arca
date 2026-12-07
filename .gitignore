@@ -1,0 +1,93 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+**/build/
+build/
+out/
+gradle/gradle-daemon-jvm.properties
+gradle-app.setting
+*.gradle.kts.sp
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# Android Studio / IntelliJ IDEA / VS Code
+*.iml
+.idea/
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+obj/
+.project
+.settings/
+.classpath
+.vscode/
+*.hprof
+
+# Local Configuration, Keys & Signing Secrets
+local.properties
+signing.properties
+keystore.properties
+secrets.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pepk
+*.pem
+*.p12
+*.pfx
+*.key
+*.gpg
+*.asc
+debug.keystore
+google-services.json
+GoogleService-Info.plist
+
+# Build & Release Artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.flat
+*.aar
+app/release/
+dist/
+SHA256SUMS.txt
+
+# Test Coverage, Lint & Benchmark Outputs
+*.exec
+*.ec
+jacoco/
+lint/reports/
+lint/intermediates/
+**/test-results/
+**/reports/
+
+# OS & Editor Temporary Files
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+ehthumbs.db
+*~
+*.swp
+*.swo
+*.tmp
+*.bak
+*.orig
+*.rej
+*.log
+*.stackdump
+
+# IDE / Agent Artifacts
+.artifacts/
+
+# Rust / Cargo (rust-core)
+rust-core/target/
+**/target/
+**/*.rs.bk
+*.pdb
