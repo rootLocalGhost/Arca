@@ -1,0 +1,9 @@
+Arca is an offline-first archive engine and file manager for Android, designed with Material 3 Expressive and powered by a multi-threaded Rust JNI core.
+
+Features:
+- Native Rust archive engine supporting ZIP (Deflate, Bzip2, Zstd, LZMA, XZ, AES), 7z (LZMA2, Zstd, AES-256), RAR (v4/v5), TAR (.tar.gz, .tar.bz2, .tar.xz, .tar.zst), GZIP, BZIP2, XZ, ZSTD, and ISO.
+- Zero-copy file descriptor bridge for browsing and extracting large archives without duplicating them into cache.
+- Unified storage backends: POSIX, Storage Access Framework (SAF), Shizuku (Android/data & Android/obb), and optional Root traversal.
+- APK & Split-APK Inspector and PackageInstaller support for .apk, .apks, .apkm, and .xapk bundles.
+- Cryptographic hasher (MD5, SHA-1, SHA-256, SHA-512, BLAKE3, CRC32), Storage Analyzer with duplicate detection, and built-in Code/Text Editor.
+- 100% offline with zero network permissions or telemetry, and 16 KB page-size alignment ready.

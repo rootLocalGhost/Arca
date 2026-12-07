@@ -1,0 +1,6 @@
+Initial 1.0.0 release:
+- Material 3 Expressive UI with Dynamic Color, 6 preset seed themes, and 3 contrast levels
+- Rust native archive core (ZIP, 7z, RAR, TAR, GZIP, BZIP2, XZ, ZSTD, ISO) with 16 KB page-size alignment
+- Zero-copy File Descriptor Bridge across POSIX, SAF, and Shizuku (Android/data & Android/obb)
+- APK & Split-APK Inspector and PackageInstaller support
+- Cryptographic hasher (MD5, SHA-1, SHA-256, SHA-512, BLAKE3, CRC32) & Storage Analyzer
