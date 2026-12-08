@@ -14,7 +14,7 @@ sevenz-rust2 = { version = "0.25.0", features = ["compress", "util", "aes256", "
 tar = "0.4"
 zstd = { version = "0.13", features = ["zstdmt"] }
 liblzma = "0.3"
-bzip2 = "0.5"
+bzip2 = "0.6"
 flate2 = "1.0"
 unrar = "0.5"
 
