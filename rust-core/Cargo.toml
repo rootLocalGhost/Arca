@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 zip = { version = "9.9.0", default-features = false, features = ["deflate", "bzip2", "zstd", "lzma", "xz", "aes-crypto"] }
 sevenz-rust2 = { version = "0.25.0", features = ["compress", "util", "aes256", "zstd"] }
 tar = "0.4"
-zstd = { version = "0.13", features = ["zstdmt"] }
+zstd = { version = "0.14", features = ["zstdmt"] }
 liblzma = "0.3"
 bzip2 = "0.5"
 flate2 = "1.0"
