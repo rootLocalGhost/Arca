@@ -52,7 +52,7 @@ jobs:
           java-version: '21'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install NDK 28.0.13004108
         run: sdkmanager "ndk;28.0.13004108"
