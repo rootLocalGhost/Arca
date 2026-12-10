@@ -75,7 +75,7 @@
   <g transform="translate(304, 114)">
     <!-- Version & Platform Pills -->
     <rect x="0" y="0" width="84" height="28" rx="14" fill="#1ED760" fill-opacity="0.18" stroke="#4DFF88" stroke-opacity="0.45" stroke-width="1" />
-    <text x="42" y="19" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#89FFB0">v1.0.0</text>
+    <text x="42" y="19" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#89FFB0">v1.5.0</text>
 
     <rect x="96" y="0" width="196" height="28" rx="14" fill="#183625" stroke="#22B55B" stroke-opacity="0.35" stroke-width="1" />
     <text x="194" y="19" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="600" fill="#BFEAD0">Material 3 Expressive</text>

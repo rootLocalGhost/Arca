@@ -5,6 +5,27 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-11
+
+### Added
+- **Zoomable Image Viewer**: Full-screen gallery with `HorizontalPager`, pinch-to-zoom (`1x`–`5x`), double-tap zoom, EXIF metadata overlay, **Open With...**, and **Share**.
+- **Integrated Storage Cleaner (`StorageAnalyzerScreen`)**: Dedicated **Cleaner** tab with `MaterialShapes` category badges (`APP_CACHE`, `TEMP_JUNK`, `EMPTY_FOLDERS`, `OLD_APKS`, `LARGE_FILES`) and **Overview** / **Duplicates** tabs.
+- **Quick Jump Navigation Hub (`QuickJumpSheet`)**: Separated bottom pill (`Quick Jump`: Smart Folders, Recent History, Pinned Bookmarks, Analyzer & Cleaner, Settings) from the top breadcrumb **Storage Volumes & Backends** switcher.
+- **File-Type, Wildcard, Fuzzy & Recursive Search**: Search filter chips (`All`, `Archives`, `APKs`, `Images`, `Videos`, `Audio`, `Docs`, `Code`, `Folders`), `*`/`?` globbing, multi-token matching, and recursive subfolder/archive search.
+- **Open With... & Expanded File Types**: System `Intent.createChooser` with MIME mapping for external apps, plus expanded audio, document, image, video, and code extensions.
+- **Safety Dialogs & Overwrite Policy**: Delete confirmation dialog with item count and total size, unsaved-changes guard in `CodeEditorScreen`, and interactive `OverwriteConflict` resolution (`Auto-Rename`, `Skip`, `Overwrite`).
+- **Selection-Mode Creation**: Create new folders, files, and archives directly from `ExpressiveSelectionToolbar`.
+
+### Changed
+- **Material 3 Expressive Overhaul**: Redesigned `SettingsHubScreen` with `MaterialShapes` category badges, grouped `SettingsGroupCard` containers, and `SegmentedSwitchGroup` rows; updated loading/empty/error states to `ContainedLoadingIndicator` and `MaterialShapes` badges.
+- **Quiet & Bounded Status Capsule**: Fixed `ArcaDynamicCapsule` pill width and removed noisy status pills for routine actions.
+
+### Fixed
+- **APK Installer Launch**: Collected `InstallResultReceiver.events` in `MainActivity` to launch `PackageInstaller` `STATUS_PENDING_USER_ACTION` confirmation intents, and fixed split-APK cache/session leaks and Shizuku FD inspection fallback in `ApkInstallerManager`.
+- **Instant Folder Rename**: Applied optimistic UI updates in `renameNodeSingle` and removed synchronous `file.list()?.size` enumeration and duplicate `Os.lstat()` calls in `FileBackend.list()`.
+- **Security Hardening**: Added POSIX single-quote escaping for `su`/`Shizuku` commands, allowlisted `ShizukuUserService.runShellCommand`, hardened `sanitize_extract_path` against ZipSlip and symlink escapes, skipped non-regular TAR entries, and capped `CodeEditor` reads at 2 MB.
+- **Concurrency & Copy Safety**: Fixed same-directory self-truncation and directory self-recursion in `FileBackend.copyOrMove`, made `BrowserViewModel.updatePane` atomic, and cancelled stale `refreshPane` jobs.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added

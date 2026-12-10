@@ -1,0 +1,10 @@
+Arca v1.5.0:
+- Built-in zoomable Image Viewer with folder swipe & EXIF metadata
+- Integrated Storage Cleaner with Material 3 Expressive shapes
+- Quick Jump navigation hub separated from Storage Volumes switcher
+- File-type, wildcard, fuzzy & recursive search filters
+- 'Open With...' system chooser and expanded file type support
+- Delete confirmation, OverwriteConflict dialog, and CodeEditor unsaved guard
+- Material 3 Expressive Settings overhaul
+- Fixed APK PackageInstaller confirmation launch and slow folder rename
+- Security hardening (ZipSlip/symlink guards, shell escaping, 2 MB editor cap)
