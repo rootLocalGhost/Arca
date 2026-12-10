@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.Os
 import android.system.OsConstants
+import com.arca.expressive.data.OverwritePolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,19 +30,10 @@ class FileBackend @Inject constructor(
 
             files.map { file ->
                 val isDir = file.isDirectory
-                val isSymlink = runCatching {
-                    val lstat = Os.lstat(file.absolutePath)
-                    OsConstants.S_ISLNK(lstat.st_mode)
-                }.getOrDefault(false)
-
-                val perms = runCatching {
-                    val st = Os.lstat(file.absolutePath)
-                    formatMode(st.st_mode)
-                }.getOrDefault(if (isDir) "drwxr-xr-x" else "-rw-r--r--")
-
-                val childCount = if (isDir) {
-                    file.list()?.size
-                } else null
+                val lstat = runCatching { Os.lstat(file.absolutePath) }.getOrNull()
+                val isSymlink = lstat != null && OsConstants.S_ISLNK(lstat.st_mode)
+                val perms = lstat?.let { formatMode(it.st_mode) }
+                    ?: if (isDir) "drwxr-xr-x" else "-rw-r--r--"
 
                 val apkVersion = if (!isDir && file.extension.equals("apk", ignoreCase = true)) {
                     readApkVersionLabel(pm, file.absolutePath)
@@ -57,7 +49,7 @@ class FileBackend @Inject constructor(
                     permissions = perms,
                     isSymlink = isSymlink,
                     isHidden = file.name.startsWith("."),
-                    childCount = childCount,
+                    childCount = null,
                     backend = BackendKind.POSIX,
                     apkVersionLabel = apkVersion
                 )
@@ -129,6 +121,7 @@ class FileBackend @Inject constructor(
         destDir: String,
         move: Boolean,
         bufferSize: Int = 128 * 1024,
+        overwritePolicy: OverwritePolicy = OverwritePolicy.OVERWRITE,
         onProgress: (processed: Long, total: Long, currentName: String) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
         val total = sources.sumOf { computeTotalSize(File(it.path)) }
@@ -137,39 +130,98 @@ class FileBackend @Inject constructor(
 
         for (srcNode in sources) {
             val srcFile = File(srcNode.path)
-            val dstFile = File(destDir, srcFile.name)
-            if (move && srcFile.renameTo(dstFile)) {
+            var dstFile = File(destDir, srcFile.name)
+
+            val srcCanon = runCatching { srcFile.canonicalPath }.getOrDefault(srcFile.absolutePath)
+            val dstCanon = runCatching { dstFile.canonicalPath }.getOrDefault(dstFile.absolutePath)
+
+            // Guard against copying/moving a folder into itself
+            if (srcFile.isDirectory && dstCanon.startsWith("$srcCanon/")) {
+                continue
+            }
+
+            if (dstFile.exists() || srcCanon == dstCanon) {
+                when (overwritePolicy) {
+                    OverwritePolicy.SKIP -> {
+                        done += computeTotalSize(srcFile)
+                        onProgress(done, total, srcFile.name)
+                        continue
+                    }
+                    OverwritePolicy.AUTO_RENAME -> {
+                        dstFile = uniqueDestination(File(destDir), srcFile.name, srcFile.isDirectory)
+                    }
+                    OverwritePolicy.OVERWRITE, OverwritePolicy.ASK -> {
+                        if (srcCanon == dstCanon) {
+                            if (move) {
+                                done += computeTotalSize(srcFile)
+                                onProgress(done, total, srcFile.name)
+                                continue
+                            } else {
+                                // Same-directory copy: auto-rename instead of truncating self
+                                dstFile = uniqueDestination(File(destDir), srcFile.name, srcFile.isDirectory)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (move && !dstFile.exists() && srcFile.renameTo(dstFile)) {
                 val sz = computeTotalSize(dstFile)
                 done += sz
                 onProgress(done, total, srcFile.name)
                 continue
             }
-            copyRecursive(srcFile, dstFile, buf) { delta, name ->
+            copyRecursive(srcFile, dstFile, buf, overwritePolicy) { delta, name ->
                 done += delta
                 onProgress(done, total, name)
             }
-            if (move) {
+            if (move && srcCanon != dstFile.canonicalPath) {
                 srcFile.deleteRecursively()
             }
         }
         true
     }
 
+    private fun uniqueDestination(dir: File, name: String, isDir: Boolean): File {
+        val stem = if (isDir || '.' !in name) name else name.substringBeforeLast('.')
+        val ext = if (isDir || '.' !in name) "" else ".${name.substringAfterLast('.')}"
+        var idx = 1
+        while (true) {
+            val candidate = File(dir, "$stem ($idx)$ext")
+            if (!candidate.exists()) return candidate
+            idx++
+        }
+    }
+
     private fun copyRecursive(
         src: File,
         dst: File,
         buf: ByteArray,
+        overwritePolicy: OverwritePolicy,
         onBytes: (Long, String) -> Unit
     ) {
         if (src.isDirectory) {
             dst.mkdirs()
             src.listFiles()?.forEach { child ->
-                copyRecursive(child, File(dst, child.name), buf, onBytes)
+                copyRecursive(child, File(dst, child.name), buf, overwritePolicy, onBytes)
             }
         } else {
-            dst.parentFile?.mkdirs()
+            var target = dst
+            if (target.exists()) {
+                when (overwritePolicy) {
+                    OverwritePolicy.SKIP -> {
+                        onBytes(src.length(), src.name)
+                        return
+                    }
+                    OverwritePolicy.AUTO_RENAME -> {
+                        target = uniqueDestination(target.parentFile ?: File("."), target.name, false)
+                    }
+                    OverwritePolicy.OVERWRITE, OverwritePolicy.ASK -> Unit
+                }
+            }
+            target.parentFile?.mkdirs()
             src.inputStream().use { input ->
-                dst.outputStream().use { output ->
+                target.outputStream().use { output ->
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break

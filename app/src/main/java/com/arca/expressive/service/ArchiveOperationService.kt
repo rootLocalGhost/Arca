@@ -7,6 +7,7 @@ import android.os.IBinder
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.arca.expressive.core.NativeArchiveEngine
+import com.arca.expressive.data.OverwritePolicy
 import com.arca.expressive.storage.StorageNode
 import com.arca.expressive.storage.StorageRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -74,7 +75,8 @@ sealed interface ArchiveJobSpec {
         val sources: List<StorageNode>,
         val destDir: String,
         val move: Boolean,
-        val bufferSizeBytes: Int = 128 * 1024
+        val bufferSizeBytes: Int = 128 * 1024,
+        val overwritePolicy: OverwritePolicy = OverwritePolicy.OVERWRITE
     ) : ArchiveJobSpec
 
     data class ModifyArchive(
@@ -339,7 +341,8 @@ class ArchiveOperationService : LifecycleService() {
                         sources = spec.sources,
                         destDir = spec.destDir,
                         move = spec.move,
-                        bufferSize = spec.bufferSizeBytes
+                        bufferSize = spec.bufferSizeBytes,
+                        overwritePolicy = spec.overwritePolicy
                     ) { processed, total, current ->
                         val now = System.currentTimeMillis()
                         val elapsedMs = (now - lastTime).coerceAtLeast(1L)
