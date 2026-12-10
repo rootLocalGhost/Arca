@@ -76,17 +76,26 @@ class ApkInstallerManager @Inject constructor(
         )
 
         if (baseEntry != null) {
-            val pfd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
-            val bytes = nativeEngine.readEntryBytesFd(pfd.detachFd(), file.name, baseEntry.path, maxBytes = 64 * 1024 * 1024)
-            val tmpBase = File(tempDir, "base.apk")
-            tmpBase.writeBytes(bytes)
-            val parsed = inspectSingleApk(tmpBase.absolutePath)
-            singleMeta = parsed.copy(
-                fileName = file.name,
-                filePath = path,
-                isSplitBundle = true,
-                splitEntries = apkEntries.map { it.path }
-            )
+            try {
+                val pfd = runCatching {
+                    android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                }.getOrNull() ?: shizukuBackend.openFileSync(path, "r")
+                if (pfd != null) {
+                    val bytes = nativeEngine.readEntryBytesFd(pfd.detachFd(), file.name, baseEntry.path, maxBytes = 64 * 1024 * 1024)
+                    val tmpBase = File(tempDir, "base.apk")
+                    tmpBase.writeBytes(bytes)
+                    val parsed = inspectSingleApk(tmpBase.absolutePath)
+                    singleMeta = parsed.copy(
+                        fileName = file.name,
+                        filePath = path,
+                        isSplitBundle = true,
+                        splitEntries = apkEntries.map { it.path }
+                    )
+                }
+            } finally {
+                tempDir.deleteRecursively()
+            }
+        } else {
             tempDir.deleteRecursively()
         }
         singleMeta
@@ -152,49 +161,59 @@ class ApkInstallerManager @Inject constructor(
             val lower = file.name.lowercase()
             val isSplit = lower.endsWith(".apks") || lower.endsWith(".xapk") || lower.endsWith(".apkm")
 
-            val apkFiles: List<File> = if (isSplit) {
-                val stageDir = File(context.cacheDir, "split_install_${System.currentTimeMillis()}")
-                stageDir.mkdirs()
-                val opId = nativeEngine.createOperation()
-                val pfd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
-                nativeEngine.extractArchiveFd(opId, pfd.detachFd(), file.name, stageDir.absolutePath)
-                nativeEngine.releaseOperation(opId)
-                stageDir.walkTopDown().filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }.toList()
-            } else {
-                listOf(file)
-            }
-
-            if (apkFiles.isEmpty()) return@withContext false
-
-            if (preferShizuku && shizukuBackend.status.value.isReady) {
-                val ok = shizukuBackend.installApkSession(apkFiles.map { it.absolutePath })
-                if (ok) return@withContext true
-            }
-
-            // Standard Android PackageInstaller session (supports single + split APKs)
-            val installer = context.packageManager.packageInstaller
-            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            val totalSize = apkFiles.sumOf { it.length() }
-            params.setSize(totalSize)
-
-            val sessionId = installer.createSession(params)
-            val session = installer.openSession(sessionId)
-            apkFiles.forEachIndexed { index, apk ->
-                session.openWrite("split_$index.apk", 0, apk.length()).use { out ->
-                    apk.inputStream().use { input -> input.copyTo(out, 128 * 1024) }
-                    session.fsync(out)
+            var stageDir: File? = null
+            try {
+                val apkFiles: List<File> = if (isSplit) {
+                    val dir = File(context.cacheDir, "split_install_${System.currentTimeMillis()}").also {
+                        it.mkdirs()
+                        stageDir = it
+                    }
+                    val opId = nativeEngine.createOperation()
+                    val pfd = android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                    nativeEngine.extractArchiveFd(opId, pfd.detachFd(), file.name, dir.absolutePath)
+                    nativeEngine.releaseOperation(opId)
+                    dir.walkTopDown().filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }.toList()
+                } else {
+                    listOf(file)
                 }
-            }
 
-            val callbackIntent = Intent(context, InstallResultReceiver::class.java)
-            val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            } else {
-                PendingIntent.FLAG_UPDATE_CURRENT
+                if (apkFiles.isEmpty()) return@withContext false
+
+                if (preferShizuku && shizukuBackend.status.value.isReady) {
+                    val ok = shizukuBackend.installApkSession(apkFiles.map { it.absolutePath })
+                    if (ok) return@withContext true
+                }
+
+                // Standard Android PackageInstaller session (supports single + split APKs)
+                val installer = context.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                val totalSize = apkFiles.sumOf { it.length() }
+                params.setSize(totalSize)
+
+                val sessionId = installer.createSession(params)
+                val session = installer.openSession(sessionId)
+                try {
+                    apkFiles.forEachIndexed { index, apk ->
+                        session.openWrite("split_$index.apk", 0, apk.length()).use { out ->
+                            apk.inputStream().use { input -> input.copyTo(out, 128 * 1024) }
+                            session.fsync(out)
+                        }
+                    }
+
+                    val callbackIntent = Intent(context, InstallResultReceiver::class.java)
+                    val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    } else {
+                        PendingIntent.FLAG_UPDATE_CURRENT
+                    }
+                    val pending = PendingIntent.getBroadcast(context, sessionId, callbackIntent, pendingFlags)
+                    session.commit(pending.intentSender)
+                } finally {
+                    session.close()
+                }
+                true
+            } finally {
+                stageDir?.deleteRecursively()
             }
-            val pending = PendingIntent.getBroadcast(context, sessionId, callbackIntent, pendingFlags)
-            session.commit(pending.intentSender)
-            session.close()
-            true
         }
 }
