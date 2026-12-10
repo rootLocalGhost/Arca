@@ -84,8 +84,12 @@ class ShizukuUserService : IShizukuFileService.Stub() {
     override fun exists(path: String): Boolean = File(path).exists()
 
     override fun runShellCommand(command: String): Int {
+        // Restrict shell bridge strictly to PackageInstaller pm commands
+        val trimmed = command.trimStart()
+        val allowed = trimmed.startsWith("pm install ") || trimmed.startsWith("SID=$(pm install-create ")
+        if (!allowed || '\u0000' in command) return -1
         return runCatching {
-            val proc = ProcessBuilder("sh", "-c", command).start()
+            val proc = ProcessBuilder("sh", "-c", trimmed).start()
             proc.waitFor()
         }.getOrDefault(-1)
     }

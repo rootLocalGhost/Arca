@@ -309,9 +309,12 @@ class StorageRepository @Inject constructor(
         return locations
     }
 
+    private fun shQuote(arg: String): String = "'${arg.replace("'", "'\\''")}'"
+
     private suspend fun listViaRootSu(path: String): List<StorageNode> = withContext(Dispatchers.IO) {
+        if ('\u0000' in path) return@withContext emptyList()
         runCatching {
-            val proc = ProcessBuilder("su", "-c", "ls -la \"$path\"").start()
+            val proc = ProcessBuilder("su", "-c", "ls -la -- ${shQuote(path)}").start()
             val lines = proc.inputStream.bufferedReader().readLines()
             proc.waitFor()
             lines.drop(1).mapNotNull { line ->
@@ -338,16 +341,21 @@ class StorageRepository @Inject constructor(
     }
 
     private suspend fun deleteViaRootSu(path: String): Boolean = withContext(Dispatchers.IO) {
+        if ('\u0000' in path || path == "/") return@withContext false
         runCatching {
-            ProcessBuilder("su", "-c", "rm -rf \"$path\"").start().waitFor() == 0
+            ProcessBuilder("su", "-c", "rm -rf -- ${shQuote(path)}").start().waitFor() == 0
         }.getOrDefault(false)
     }
 
     private suspend fun renameViaRootSu(path: String, newName: String): Boolean =
         withContext(Dispatchers.IO) {
+            if ('\u0000' in path || '\u0000' in newName || '/' in newName || newName == "." || newName == "..") {
+                return@withContext false
+            }
             val parent = File(path).parent ?: return@withContext false
+            val target = if (parent == "/") "/$newName" else "$parent/$newName"
             runCatching {
-                ProcessBuilder("su", "-c", "mv \"$path\" \"$parent/$newName\"").start().waitFor() == 0
+                ProcessBuilder("su", "-c", "mv -- ${shQuote(path)} ${shQuote(target)}").start().waitFor() == 0
             }.getOrDefault(false)
         }
 }

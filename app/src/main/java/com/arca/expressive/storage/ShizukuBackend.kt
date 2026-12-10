@@ -223,16 +223,19 @@ class ShizukuBackend @Inject constructor(
         ensureService()?.exists(path) ?: false
     }
 
+    private fun shQuote(arg: String): String = "'${arg.replace("'", "'\\''")}'"
+
     suspend fun installApkSession(apkPaths: List<String>): Boolean = withContext(Dispatchers.IO) {
+        if (apkPaths.isEmpty() || apkPaths.any { '\u0000' in it }) return@withContext false
         val svc = ensureService() ?: return@withContext false
         if (apkPaths.size == 1) {
-            svc.runShellCommand("pm install -r \"${apkPaths.first()}\"") == 0
+            svc.runShellCommand("pm install -r ${shQuote(apkPaths.first())}") == 0
         } else {
             val totalSize = apkPaths.sumOf { File(it).length() }
-            val joined = apkPaths.joinToString(" ") { "\"$it\"" }
+            val joined = apkPaths.joinToString(" ") { shQuote(it) }
             svc.runShellCommand(
-                "SID=$(pm install-create -S $totalSize | sed -n 's/.*\\[\\([0-9]*\\)\\].*/\\1/p') && " +
-                    "for f in $joined; do pm install-write -S $(stat -c%s \"\$f\") \$SID \"$(basename \"\$f\")\" \"\$f\"; done && " +
+                "SID=\$(pm install-create -S $totalSize | sed -n 's/.*\\[\\([0-9]*\\)\\].*/\\1/p') && " +
+                    "for f in $joined; do pm install-write -S \$(stat -c%s \"\$f\") \$SID \"\$(basename \"\$f\")\" \"\$f\"; done && " +
                     "pm install-commit \$SID"
             ) == 0
         }
