@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arca.expressive.ui.browser.ArcaCustomWarningDialog
 
 @Composable
 fun CodeEditorScreen(
@@ -57,12 +58,17 @@ fun CodeEditorScreen(
     onSave: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     var content by remember(initialContent) { mutableStateOf(initialContent) }
     var editMode by remember { mutableStateOf(false) }
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val isDirty = !readOnly && content != initialContent
+
+    val handleBack: () -> Unit = {
+        if (isDirty) showDiscardDialog = true else onBack()
+    }
+    BackHandler(onBack = handleBack)
 
     val lines = remember(content) { content.split('\n') }
 
@@ -87,7 +93,7 @@ fun CodeEditorScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(onClick = handleBack) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                         }
                     },
@@ -200,6 +206,21 @@ fun CodeEditorScreen(
                 }
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        ArcaCustomWarningDialog(
+            title = "Unsaved Changes",
+            message = "You have unsaved edits in \"$title\". Discard them and exit?",
+            confirmLabel = "Discard",
+            dismissLabel = "Keep Editing",
+            isDestructive = true,
+            onConfirm = {
+                showDiscardDialog = false
+                onBack()
+            },
+            onDismiss = { showDiscardDialog = false }
+        )
     }
 }
 
