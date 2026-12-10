@@ -169,7 +169,7 @@ pub fn extract_tar_or_single(
         };
         if entry.header().entry_type().is_dir() {
             std::fs::create_dir_all(&out_path)?;
-        } else {
+        } else if entry.header().entry_type().is_file() {
             if let Some(parent) = out_path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
@@ -179,6 +179,9 @@ pub fn extract_tar_or_single(
             let mut writer = BufWriter::with_capacity(IO_BUFFER_SIZE, File::create(&out_path)?);
             copy_with_progress(&mut entry, &mut writer, progress, IO_BUFFER_SIZE)?;
             writer.flush()?;
+        } else {
+            // Skip symlinks, hardlinks, FIFOs, and device nodes for extraction safety
+            continue;
         }
         if let Some(p) = progress {
             p.inc_entries();

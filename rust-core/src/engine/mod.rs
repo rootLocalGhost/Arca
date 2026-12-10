@@ -270,8 +270,11 @@ impl Default for CompressionConfig {
     }
 }
 
-/// Strictly prevents ZipSlip / directory traversal outside `dest_root`.
+/// Strictly prevents ZipSlip / directory traversal and symlink-escape outside `dest_root`.
 pub fn sanitize_extract_path(dest_root: &Path, entry_path: &str) -> Option<PathBuf> {
+    if entry_path.contains('\0') {
+        return None;
+    }
     let normalized = entry_path.replace('\\', "/");
     let mut clean = PathBuf::from(dest_root);
     let mut has_component = false;
@@ -286,18 +289,29 @@ pub fn sanitize_extract_path(dest_root: &Path, entry_path: &str) -> Option<PathB
             }
             Component::CurDir => {}
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                // Reject or strip unsafe parent traversal
-                if matches!(comp, Component::ParentDir) {
-                    return None;
-                }
+                return None;
             }
         }
     }
-    if has_component {
-        Some(clean)
-    } else {
-        None
+    if !has_component {
+        return None;
     }
+    // Symlink-escape check against canonical destination root
+    if let Ok(canon_root) = dest_root.canonicalize() {
+        let mut check = clean.as_path();
+        while !check.exists() {
+            match check.parent() {
+                Some(p) => check = p,
+                None => break,
+            }
+        }
+        if let Ok(canon_existing) = check.canonicalize() {
+            if !canon_existing.starts_with(&canon_root) {
+                return None;
+            }
+        }
+    }
+    Some(clean)
 }
 
 /// A streaming writer that automatically splits output into `.001`, `.002`, ... volumes
