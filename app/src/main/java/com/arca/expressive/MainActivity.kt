@@ -64,6 +64,7 @@ import com.arca.expressive.ui.sheets.StorageSwitcherSheet
 import com.arca.expressive.ui.screens.ArcaSplashScreen
 import com.arca.expressive.ui.theme.ArcaTheme
 import com.arca.expressive.ui.viewers.CodeEditorScreen
+import com.arca.expressive.ui.viewers.ImageViewerScreen
 import com.arca.expressive.ui.viewers.StorageAnalyzerScreen
 import com.arca.expressive.ui.viewmodel.BrowserViewModel
 import com.arca.expressive.ui.viewmodel.SettingsViewModel
@@ -203,6 +204,28 @@ private fun MainAppHost(
     val shizukuStatus by browserViewModel.shizukuStatus.collectAsStateWithLifecycle()
     val panes by browserViewModel.panes.collectAsStateWithLifecycle()
     val activePaneIdx by browserViewModel.activePaneIndex.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.arca.expressive.installer.InstallResultReceiver.events.collect { outcome ->
+            val confirm = outcome.confirmationIntent
+            if (confirm != null) {
+                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(confirm) }.onFailure {
+                    browserViewModel.showMessage(
+                        "Unable to open system installer: ${it.message}",
+                        com.arca.expressive.ui.model.StatusPillIcon.ERROR
+                    )
+                }
+            } else {
+                browserViewModel.showMessage(
+                    outcome.message,
+                    if (outcome.success) com.arca.expressive.ui.model.StatusPillIcon.CHECK
+                    else com.arca.expressive.ui.model.StatusPillIcon.ERROR
+                )
+            }
+        }
+    }
 
     when (route) {
         AppRoute.BROWSER -> {
@@ -256,6 +279,17 @@ private fun MainAppHost(
                     browserViewModel.navigateToPath(path, null, activePaneIdx)
                     browserViewModel.navigateToRoute(AppRoute.BROWSER)
                 },
+                onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+            )
+        }
+        AppRoute.IMAGE_VIEWER -> {
+            val images by browserViewModel.imageViewerNodes.collectAsStateWithLifecycle()
+            val startIdx by browserViewModel.imageViewerIndex.collectAsStateWithLifecycle()
+            ImageViewerScreen(
+                images = images,
+                initialIndex = startIdx,
+                onOpenWith = { browserViewModel.openFileWithChooser(it) },
+                onShare = { browserViewModel.shareNode(it) },
                 onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
             )
         }
@@ -325,7 +359,7 @@ private fun MainAppHost(
                 onDismiss = { browserViewModel.dismissSheet() },
                 onOpen = {
                     browserViewModel.dismissSheet()
-                    browserViewModel.openFileExternally(s.node)
+                    browserViewModel.openImageViewer(s.node)
                 },
                 onOpenWith = {
                     browserViewModel.dismissSheet()
@@ -580,6 +614,67 @@ private fun MainAppHost(
                                 enabled = textValue.text.isNotBlank() && errorMsg == null,
                                 shape = RoundedCornerShape(16.dp)
                             ) { Text("Rename") }
+                        }
+                    }
+                }
+            }
+        }
+        is ActiveSheet.DeleteConfirm -> {
+            val totalBytes = s.nodes.sumOf { it.size }
+            val label = if (s.nodes.size == 1) {
+                "\"${s.nodes.first().name}\""
+            } else {
+                "${s.nodes.size} items (${com.arca.expressive.ui.util.formatBytes(totalBytes)})"
+            }
+            com.arca.expressive.ui.browser.ArcaCustomWarningDialog(
+                title = if (s.isInArchive) "Remove from Archive?" else "Delete Permanently?",
+                message = "Are you sure you want to delete $label? This cannot be undone.",
+                confirmLabel = "Delete",
+                dismissLabel = "Cancel",
+                isDestructive = true,
+                onConfirm = { browserViewModel.confirmDelete(s.nodes, activePaneIdx) },
+                onDismiss = { browserViewModel.dismissSheet() }
+            )
+        }
+        is ActiveSheet.OverwriteConflict -> {
+            Dialog(onDismissRequest = { browserViewModel.dismissSheet() }) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "File Conflict (${s.conflictingNames.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Destination already contains: ${s.conflictingNames.take(3).joinToString(", ")}" +
+                                if (s.conflictingNames.size > 3) " and ${s.conflictingNames.size - 3} more." else ".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { browserViewModel.resolveOverwriteConflict(com.arca.expressive.data.OverwritePolicy.AUTO_RENAME, activePaneIdx) },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Keep Both (Auto-Rename)") }
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = { browserViewModel.resolveOverwriteConflict(com.arca.expressive.data.OverwritePolicy.SKIP, activePaneIdx) },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Skip Existing") }
+                            TextButton(
+                                onClick = { browserViewModel.resolveOverwriteConflict(com.arca.expressive.data.OverwritePolicy.OVERWRITE, activePaneIdx) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Overwrite All", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }

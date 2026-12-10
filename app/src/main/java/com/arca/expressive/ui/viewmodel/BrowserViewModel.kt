@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -104,6 +105,7 @@ class BrowserViewModel @Inject constructor(
     val isPullRefreshing: StateFlow<Boolean> = _isPullRefreshing.asStateFlow()
 
     private var pillDismissJob: Job? = null
+    private val refreshJobs = arrayOfNulls<Job>(2)
     private val dirWatchers = arrayOfNulls<FileObserver>(2)
     private val watchedPaths = arrayOfNulls<String>(2)
     private val watchDebounceJobs = arrayOfNulls<Job>(2)
@@ -138,6 +140,12 @@ class BrowserViewModel @Inject constructor(
     val editorContent: StateFlow<String> = _editorContent.asStateFlow()
     private val _editorReadOnly = MutableStateFlow(false)
     val editorReadOnly: StateFlow<Boolean> = _editorReadOnly.asStateFlow()
+
+    // Image viewer state
+    private val _imageViewerNodes = MutableStateFlow<List<StorageNode>>(emptyList())
+    val imageViewerNodes: StateFlow<List<StorageNode>> = _imageViewerNodes.asStateFlow()
+    private val _imageViewerIndex = MutableStateFlow(0)
+    val imageViewerIndex: StateFlow<Int> = _imageViewerIndex.asStateFlow()
 
     // File Info & Hash state
     private val _hashResult = MutableStateFlow<HashResultNative?>(null)
@@ -350,8 +358,10 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun refreshPane(paneIndex: Int = _activePaneIndex.value, silent: Boolean = false) {
+        if (paneIndex !in 0..1) return
         val current = _panes.value.getOrNull(paneIndex) ?: return
-        viewModelScope.launch {
+        refreshJobs[paneIndex]?.cancel()
+        refreshJobs[paneIndex] = viewModelScope.launch {
             if (!silent) {
                 updatePane(paneIndex) { it.copy(isLoading = true, error = null) }
             }
@@ -632,7 +642,7 @@ class BrowserViewModel @Inject constructor(
         }
 
         if (node.isImage) {
-            _activeSheet.value = ActiveSheet.ImageActions(node)
+            openImageViewer(node, paneIndex)
             return
         }
 
@@ -756,14 +766,54 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
+    fun openImageViewer(node: StorageNode, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex)
+        val images = pane?.items?.filter { it.isImage && it.backend != BackendKind.ARCHIVE_VIRTUAL }
+            ?.takeIf { it.isNotEmpty() } ?: listOf(node)
+        val idx = images.indexOfFirst { it.id == node.id }.coerceAtLeast(0)
+        _imageViewerNodes.value = images
+        _imageViewerIndex.value = idx
+        _currentRoute.value = AppRoute.IMAGE_VIEWER
+    }
+
     fun openCodeEditor(node: StorageNode) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val text = File(node.path).readText()
-                _editorTitle.value = node.name
-                _editorPath.value = node.path
+                val maxBytes = 2 * 1024 * 1024
+                val rawBytes: ByteArray
+                val totalLen: Long
+                val isSafOrShizuku = node.safUri != null || node.backend == BackendKind.SHIZUKU
+                if (isSafOrShizuku) {
+                    val fd = storageRepository.fdBridge.openDetachedReadFd(node, storageRepository.shizukuBackend)
+                    android.os.ParcelFileDescriptor.adoptFd(fd).use { pfd ->
+                        java.io.FileInputStream(pfd.fileDescriptor).use { fis ->
+                            val buf = ByteArray(maxBytes)
+                            val n = fis.read(buf)
+                            rawBytes = if (n > 0) buf.copyOf(n) else ByteArray(0)
+                            totalLen = if (n == maxBytes) (maxBytes + 1L) else rawBytes.size.toLong()
+                        }
+                    }
+                } else {
+                    val file = File(node.path)
+                    totalLen = file.length()
+                    rawBytes = file.inputStream().use { fis ->
+                        val toRead = totalLen.coerceAtMost(maxBytes.toLong()).toInt()
+                        val buf = ByteArray(toRead)
+                        var offset = 0
+                        while (offset < toRead) {
+                            val r = fis.read(buf, offset, toRead - offset)
+                            if (r <= 0) break
+                            offset += r
+                        }
+                        if (offset == buf.size) buf else buf.copyOf(offset)
+                    }
+                }
+                val truncated = totalLen > maxBytes
+                val text = rawBytes.decodeToString()
+                _editorTitle.value = if (truncated) "${node.name} (Truncated at 2 MB)" else node.name
+                _editorPath.value = if (truncated || isSafOrShizuku) null else node.path
                 _editorContent.value = text
-                _editorReadOnly.value = false
+                _editorReadOnly.value = truncated || isSafOrShizuku
                 _currentRoute.value = AppRoute.CODE_EDITOR
             } catch (t: Throwable) {
                 showStatusPill(t.message ?: "Cannot open file", StatusPillIcon.ERROR)
@@ -888,17 +938,46 @@ class BrowserViewModel @Inject constructor(
             showStatusPill("Adding ${clip.items.size} item(s) to archive", StatusPillIcon.ARCHIVE)
             return
         }
+        val policy = settings.value.overwritePolicy
+        val conflicts = clip.items.map { it.name }.filter { File(targetPane.currentPath, it).exists() }
+        if (policy == OverwritePolicy.ASK && conflicts.isNotEmpty()) {
+            _activeSheet.value = ActiveSheet.OverwriteConflict(
+                pendingSources = clip.items,
+                destDir = targetPane.currentPath,
+                move = clip.mode == ClipboardMode.MOVE,
+                conflictingNames = conflicts
+            )
+            return
+        }
         enqueueJob(
             ArchiveJobSpec.CopyOrMove(
                 title = if (clip.mode == ClipboardMode.MOVE) "Moving items" else "Copying items",
                 sources = clip.items,
                 destDir = targetPane.currentPath,
                 move = clip.mode == ClipboardMode.MOVE,
-                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024
+                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024,
+                overwritePolicy = policy
             )
         )
         _clipboard.value = null
         clearSelection(targetPaneIndex)
+    }
+
+    fun resolveOverwriteConflict(chosenPolicy: OverwritePolicy, paneIndex: Int = _activePaneIndex.value) {
+        val conflict = _activeSheet.value as? ActiveSheet.OverwriteConflict ?: return
+        _activeSheet.value = null
+        enqueueJob(
+            ArchiveJobSpec.CopyOrMove(
+                title = if (conflict.move) "Moving items" else "Copying items",
+                sources = conflict.pendingSources,
+                destDir = conflict.destDir,
+                move = conflict.move,
+                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024,
+                overwritePolicy = chosenPolicy
+            )
+        )
+        _clipboard.value = null
+        clearSelection(paneIndex)
     }
 
     fun moveSelectedToOtherPane(fromPaneIndex: Int = _activePaneIndex.value) {
@@ -951,18 +1030,32 @@ class BrowserViewModel @Inject constructor(
                 sources = items,
                 destDir = toPane.currentPath,
                 move = true,
-                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024
+                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024,
+                overwritePolicy = settings.value.overwritePolicy
             )
         )
         clearSourcePaneIndex?.let { clearSelection(it) }
     }
 
-    fun deleteSelected(paneIndex: Int = _activePaneIndex.value) {
+    fun requestDeleteSelected(paneIndex: Int = _activePaneIndex.value) {
         val pane = _panes.value.getOrNull(paneIndex) ?: return
         val nodes = pane.selectedNodes
         if (nodes.isEmpty()) return
+        _activeSheet.value = ActiveSheet.DeleteConfirm(nodes, pane.isInArchive)
+    }
 
-        if (pane.archiveContext != null) {
+    fun requestDeleteSingleNode(node: StorageNode) {
+        _activeSheet.value = ActiveSheet.DeleteConfirm(
+            nodes = listOf(node),
+            isInArchive = node.backend == BackendKind.ARCHIVE_VIRTUAL
+        )
+    }
+
+    fun confirmDelete(nodes: List<StorageNode>, paneIndex: Int = _activePaneIndex.value) {
+        _activeSheet.value = null
+        if (nodes.isEmpty()) return
+        val pane = _panes.value.getOrNull(paneIndex)
+        if (pane?.archiveContext != null && nodes.any { it.backend == BackendKind.ARCHIVE_VIRTUAL }) {
             val internalDeletes = nodes.mapNotNull { it.archiveInternalPath }
             enqueueJob(
                 ArchiveJobSpec.ModifyArchive(
@@ -986,6 +1079,10 @@ class BrowserViewModel @Inject constructor(
                 showStatusPill("Some items could not be deleted", StatusPillIcon.ERROR)
             }
         }
+    }
+
+    fun deleteSelected(paneIndex: Int = _activePaneIndex.value) {
+        requestDeleteSelected(paneIndex)
     }
 
     fun createNewFolder(name: String, paneIndex: Int = _activePaneIndex.value) {
@@ -1077,14 +1174,18 @@ class BrowserViewModel @Inject constructor(
 
     fun installApk(path: String) {
         viewModelScope.launch {
-            val ok = apkInstallerManager.installPackage(
-                path = path,
-                preferShizuku = settings.value.shizukuBridgeEnabled
-            )
-            showStatusPill(
-                if (ok) "Installer session started" else "Failed to start installer",
-                if (ok) StatusPillIcon.CHECK else StatusPillIcon.ERROR
-            )
+            runCatching {
+                apkInstallerManager.installPackage(
+                    path = path,
+                    preferShizuku = settings.value.shizukuBridgeEnabled
+                )
+            }.onSuccess { ok ->
+                if (!ok) {
+                    showStatusPill("Failed to start installer", StatusPillIcon.ERROR)
+                }
+            }.onFailure { err ->
+                showStatusPill(err.message ?: "Installer failed", StatusPillIcon.ERROR)
+            }
         }
     }
 
@@ -1114,46 +1215,41 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun deleteSingleNode(node: StorageNode, paneIndex: Int = _activePaneIndex.value) {
-        viewModelScope.launch {
-            if (node.backend == BackendKind.ARCHIVE_VIRTUAL) {
-                val pane = _panes.value.getOrNull(paneIndex)
-                val arc = pane?.archiveContext
-                val internal = node.archiveInternalPath
-                if (arc != null && internal != null) {
-                    enqueueJob(
-                        ArchiveJobSpec.ModifyArchive(
-                            title = "Removing ${node.name}",
-                            archivePath = arc.archivePath,
-                            deleteEntries = listOf(internal),
-                            password = arc.password
-                        )
-                    )
-                    _activeSheet.value = null
-                    return@launch
-                }
-            }
-            val ok = storageRepository.deleteNodes(listOf(node))
-            _activeSheet.value = null
-            refreshPane(paneIndex, silent = true)
-            if (ok) {
-                showStatusPill("Deleted ${node.name}", StatusPillIcon.DELETE)
-            } else {
-                showStatusPill("Could not delete ${node.name}", StatusPillIcon.ERROR)
-            }
-        }
+        requestDeleteSingleNode(node)
     }
 
     fun renameNodeSingle(node: StorageNode, newName: String, paneIndex: Int = _activePaneIndex.value) {
+        if (newName.isBlank() || newName == node.name) {
+            _activeSheet.value = null
+            return
+        }
+        _activeSheet.value = null
+
+        val parent = File(node.path).parent ?: ""
+        val newPath = if (parent.isEmpty() || parent == "/") "/$newName" else "$parent/$newName"
+
+        // Optimistic UI update so rename feels instant even if FUSE/MediaStore takes time
+        updatePane(paneIndex) { pane ->
+            val updated = pane.items.map { item ->
+                if (item.id == node.id) {
+                    item.copy(
+                        id = if (item.backend == BackendKind.POSIX) newPath else item.id,
+                        name = newName,
+                        path = newPath,
+                        isHidden = newName.startsWith(".")
+                    )
+                } else item
+            }
+            applyFilterAndSort(updated, pane, settings.value.foldersFirst).let { sorted ->
+                pane.copy(items = sorted)
+            }
+        }
+
         viewModelScope.launch {
-            if (newName.isNotBlank() && newName != node.name) {
-                val ok = storageRepository.renameNode(node, newName)
-                _activeSheet.value = null
-                refreshPane(paneIndex, silent = true)
-                if (ok) {
-                    showStatusPill("Renamed to $newName", StatusPillIcon.CHECK)
-                } else {
-                    showStatusPill("Rename failed", StatusPillIcon.ERROR)
-                }
+            val ok = storageRepository.renameNode(node, newName)
+            refreshPane(paneIndex, silent = true)
+            if (!ok) {
+                showStatusPill("Rename failed", StatusPillIcon.ERROR)
             }
         }
     }
@@ -1454,10 +1550,9 @@ class BrowserViewModel @Inject constructor(
     fun refreshShizuku() = storageRepository.shizukuBackend.refreshStatus()
 
     private inline fun updatePane(index: Int, transform: (PaneState) -> PaneState) {
-        val list = _panes.value.toMutableList()
-        if (index in list.indices) {
-            list[index] = transform(list[index])
-            _panes.value = list
+        _panes.update { current ->
+            if (index !in current.indices) current
+            else current.toMutableList().apply { this[index] = transform(this[index]) }
         }
     }
 

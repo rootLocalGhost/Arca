@@ -154,7 +154,7 @@ fun CreateArchiveSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    availableItems.take(24).forEach { item ->
+                    availableItems.take(200).forEach { item ->
                         val picked = item.id in selectedSourceIds
                         FilterChip(
                             selected = picked,

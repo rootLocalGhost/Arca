@@ -19,13 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.outlined.Folder as OutlinedFolder
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
@@ -307,7 +307,7 @@ fun FileThumbnailBox(
     }
 
     val folderIcon = when (settings.folderStyle) {
-        FolderStyle.CLASSIC_OUTLINED -> Icons.Rounded.FolderZip
+        FolderStyle.CLASSIC_OUTLINED -> Icons.Outlined.Folder
         else -> Icons.Rounded.Folder
     }
 
@@ -342,10 +342,15 @@ fun FileThumbnailBox(
             MaterialTheme.colorScheme.onSecondaryContainer,
             Icons.Rounded.VideoFile
         )
-        node.extension in setOf("mp3", "flac", "wav", "ogg", "m4a", "opus") -> Triple(
+        node.isAudio -> Triple(
             MaterialTheme.colorScheme.secondaryContainer,
             MaterialTheme.colorScheme.onSecondaryContainer,
             Icons.Rounded.AudioFile
+        )
+        node.isDocument -> Triple(
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+            Icons.Rounded.Description
         )
         node.isTextOrCode -> Triple(
             MaterialTheme.colorScheme.surfaceContainerHighest,

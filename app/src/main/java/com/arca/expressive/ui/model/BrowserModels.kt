@@ -196,11 +196,19 @@ sealed interface ActiveSheet {
     ) : ActiveSheet
     data class ExtractToPicker(val archiveNode: StorageNode) : ActiveSheet
     data class RenamePrompt(val node: StorageNode) : ActiveSheet
+    data class DeleteConfirm(val nodes: List<StorageNode>, val isInArchive: Boolean = false) : ActiveSheet
+    data class OverwriteConflict(
+        val pendingSources: List<StorageNode>,
+        val destDir: String,
+        val move: Boolean,
+        val conflictingNames: List<String>
+    ) : ActiveSheet
 }
 
 enum class AppRoute {
     BROWSER,
     SETTINGS,
     CODE_EDITOR,
-    STORAGE_ANALYZER
+    STORAGE_ANALYZER,
+    IMAGE_VIEWER
 }
