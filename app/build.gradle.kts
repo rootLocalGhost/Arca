@@ -26,8 +26,28 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("ANDROID_KEYSTORE_PATH")
+                ?: project.findProperty("android.injected.signing.store.file")?.toString()
+            if (!storePath.isNullOrBlank() && file(storePath).exists()) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                    ?: project.findProperty("android.injected.signing.store.password")?.toString()
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                    ?: project.findProperty("android.injected.signing.key.alias")?.toString()
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                    ?: project.findProperty("android.injected.signing.key.password")?.toString()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
