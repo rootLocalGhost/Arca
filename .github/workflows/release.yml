@@ -44,6 +44,8 @@ jobs:
         id: signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${{ runner.temp }}/release.jks"
@@ -51,7 +53,19 @@ jobs:
               echo "::error::Decoded keystore is empty. Check ANDROID_KEYSTORE_BASE64 encoding."
               exit 1
             fi
-            echo "Keystore decoded successfully ($(wc -c < "${{ runner.temp }}/release.jks") bytes)."
+            TRIMMED_ALIAS=$(printf '%s' "$RAW_KEY_ALIAS" | tr -d '\r\n' | xargs)
+            if ! keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$TRIMMED_ALIAS" >/dev/null 2>&1; then
+              FOUND_ALIASES=$(keytool -list -keystore "${{ runner.temp }}/release.jks" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | awk -F',' '/PrivateKeyEntry/{print $1}' | xargs)
+              ALIAS_COUNT=$(echo "$FOUND_ALIASES" | wc -w)
+              if [ "$ALIAS_COUNT" -eq 1 ]; then
+                echo "::warning::ANDROID_KEY_ALIAS did not match; using the sole PrivateKeyEntry alias found in keystore."
+                TRIMMED_ALIAS="$FOUND_ALIASES"
+              else
+                echo "::error::Key alias not found in keystore. Available PrivateKeyEntry aliases: $FOUND_ALIASES"
+                exit 1
+              fi
+            fi
+            echo "resolved_alias=$TRIMMED_ALIAS" >> "$GITHUB_OUTPUT"
             echo "has_signing=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 is empty or not accessible. Ensure it is added under Repository secrets (not Environment secrets)."
@@ -63,7 +77,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.resolved_alias }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease \
