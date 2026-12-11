@@ -6,7 +6,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.5.0-1ED760?style=for-the-badge&labelColor=0B2213)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Android-10%20%E2%80%93%2016%20(API%2029%E2%80%9336)-22B55B?style=for-the-badge&labelColor=0B2213)](app/build.gradle.kts)
-[![License](https://img.shields.io/badge/License-Apache--2.0-4DFF88?style=for-the-badge&labelColor=0B2213)](LICENSE)
+[![License](https://img.shields.io/badge/License-PolyForm--Noncommercial--1.0.0-4DFF88?style=for-the-badge&labelColor=0B2213)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/arca-app/arca/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0B2213&color=1ED760)](.github/workflows/ci.yml)
 
 **Arca** is a high-performance, offline-first archive engine and file manager for Android, built with **Jetpack Compose Material 3 Expressive** and a **Rust JNI native core** (`archive_core`).
