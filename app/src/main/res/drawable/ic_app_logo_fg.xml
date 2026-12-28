@@ -16,10 +16,10 @@
                 android:startY="136"
                 android:type="linear">
                 <item
-                    android:color="#22B55B"
+                    android:color="#76A800"
                     android:offset="0.0" />
                 <item
-                    android:color="#137538"
+                    android:color="#3B6300"
                     android:offset="1.0" />
             </gradient>
         </aapt:attr>
@@ -27,7 +27,7 @@
 
     <!-- Peeking inner sheet -->
     <path
-        android:fillColor="#EBE8FFF0"
+        android:fillColor="#EBE9F9C6"
         android:pathData="M150,182 H362 A14,14 0 0 1 376,196 V212 A14,14 0 0 1 362,226 H150 A14,14 0 0 1 136,212 V196 A14,14 0 0 1 150,182 Z" />
 
     <!-- Folder front pocket -->
@@ -40,10 +40,10 @@
                 android:startY="204"
                 android:type="linear">
                 <item
-                    android:color="#4DFF88"
+                    android:color="#D2FF66"
                     android:offset="0.0" />
                 <item
-                    android:color="#1ED760"
+                    android:color="#B8F229"
                     android:offset="1.0" />
             </gradient>
         </aapt:attr>
@@ -59,10 +59,10 @@
                 android:startY="204"
                 android:type="linear">
                 <item
-                    android:color="#143820"
+                    android:color="#1F2918"
                     android:offset="0.0" />
                 <item
-                    android:color="#0B2213"
+                    android:color="#0D110A"
                     android:offset="1.0" />
             </gradient>
         </aapt:attr>
@@ -72,14 +72,14 @@
     <path
         android:fillColor="#00000000"
         android:pathData="M168,272 L192,294 L168,316"
-        android:strokeColor="#0B2213"
+        android:strokeColor="#0D110A"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="14" />
     <path
         android:fillColor="#00000000"
         android:pathData="M344,272 L320,294 L344,316"
-        android:strokeColor="#0B2213"
+        android:strokeColor="#0D110A"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:strokeWidth="14" />
@@ -94,10 +94,10 @@
                 android:startY="262"
                 android:type="linear">
                 <item
-                    android:color="#E6FFF0"
+                    android:color="#F1F6EA"
                     android:offset="0.0" />
                 <item
-                    android:color="#A6F7C2"
+                    android:color="#C3FF38"
                     android:offset="1.0" />
             </gradient>
         </aapt:attr>
@@ -105,6 +105,6 @@
 
     <!-- Buckle inner cutout -->
     <path
-        android:fillColor="#0B2213"
+        android:fillColor="#0D110A"
         android:pathData="M250,280 H262 A8,8 0 0 1 270,288 V300 A8,8 0 0 1 262,308 H250 A8,8 0 0 1 242,300 V288 A8,8 0 0 1 250,280 Z" />
 </vector>

@@ -102,17 +102,18 @@ fun ArcaDynamicLogo(
     val containerColor = MaterialTheme.colorScheme.primaryContainer
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-    // Theme-harmonized tonal ramp matching the layered folder anatomy
-    val backTop = lerp(primaryColor, Color.Black, if (isDark) 0.24f else 0.14f)
-    val backBottom = lerp(lerp(primaryColor, secondaryColor, 0.3f), Color.Black, if (isDark) 0.48f else 0.36f)
-    val frontTop = lerp(primaryColor, Color.White, if (isDark) 0.22f else 0.32f)
-    val frontBottom = lerp(primaryColor, tertiaryColor, 0.25f)
-    val sheetColor = lerp(containerColor, Color.White, 0.78f).copy(alpha = 0.93f)
-    val strapTop = lerp(primaryColor, Color.Black, 0.68f)
-    val strapBottom = lerp(primaryColor, Color.Black, 0.84f)
-    val inkDark = lerp(primaryColor, Color.Black, 0.86f)
-    val buckleTop = lerp(containerColor, Color.White, 0.75f)
-    val buckleBottom = lerp(primaryColor, containerColor, 0.55f)
+    // Use the bright lime accent for the folder face in both modes when available
+    val accentBase = if (containerColor.luminance() > 0.5f) containerColor else primaryColor
+    val backTop = lerp(accentBase, Color(0xFF3B6300), 0.35f)
+    val backBottom = lerp(lerp(accentBase, secondaryColor, 0.25f), Color.Black, if (isDark) 0.45f else 0.38f)
+    val frontTop = lerp(accentBase, Color.White, if (isDark) 0.22f else 0.16f)
+    val frontBottom = lerp(accentBase, primaryColor, if (isDark) 0.12f else 0.08f)
+    val sheetColor = lerp(containerColor, Color.White, 0.72f).copy(alpha = 0.94f)
+    val strapTop = Color(0xFF1F2918)
+    val strapBottom = Color(0xFF0D110A)
+    val inkDark = Color(0xFF0D110A)
+    val buckleTop = Color(0xFFF1F6EA)
+    val buckleBottom = lerp(accentBase, Color.White, 0.25f)
 
     Box(
         modifier = modifier.size(size),
@@ -131,10 +132,12 @@ fun ArcaDynamicLogo(
             // 1. Outer Sweep Gradient Orbit Ring
             val outerRadius = 232f * s * (0.98f + (folderPulse - 1f) * 0.6f)
             val strokeW = 18f * s
+            val orbitLead = if (isDark) primaryColor else Color(0xFF3B6300)
+            val orbitTrail = if (isDark) accentBase else Color(0xFF1E7E34)
             rotate(rotOuter, pivot = center) {
                 drawArc(
                     brush = Brush.sweepGradient(
-                        colors = listOf(primaryColor, tertiaryColor, secondaryColor, containerColor, primaryColor),
+                        colors = listOf(orbitLead, orbitTrail, accentBase, orbitLead),
                         center = center
                     ),
                     startAngle = 0f,
@@ -151,7 +154,7 @@ fun ArcaDynamicLogo(
             rotate(rotInner, pivot = center) {
                 drawArc(
                     brush = Brush.sweepGradient(
-                        colors = listOf(secondaryColor.copy(alpha = 0.65f), primaryColor.copy(alpha = 0.7f), tertiaryColor.copy(alpha = 0.65f), secondaryColor.copy(alpha = 0.65f)),
+                        colors = listOf(secondaryColor.copy(alpha = 0.55f), orbitLead.copy(alpha = 0.75f), orbitTrail.copy(alpha = 0.6f), secondaryColor.copy(alpha = 0.55f)),
                         center = center
                     ),
                     startAngle = 35f,
@@ -166,7 +169,7 @@ fun ArcaDynamicLogo(
             // 3. Revolving Orbital Satellite Node
             val angleRad = Math.toRadians(rotOuter.toDouble())
             drawCircle(
-                color = tertiaryColor,
+                color = orbitLead,
                 radius = 14f * s,
                 center = Offset(
                     center.x + (outerRadius * cos(angleRad)).toFloat(),

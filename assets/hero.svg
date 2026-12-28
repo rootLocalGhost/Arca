@@ -1,0 +1,229 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="Arca — Modern Archive Engine &amp; File Manager for Android">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090C07" />
+      <stop offset="55%" stop-color="#0D110A" />
+      <stop offset="100%" stop-color="#131A0E" />
+    </linearGradient>
+
+    <radialGradient id="aura" cx="27%" cy="50%" r="36%">
+      <stop offset="0%" stop-color="#C3FF38" stop-opacity="0.24" />
+      <stop offset="55%" stop-color="#B8F229" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#0D110A" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="rightTint" cx="88%" cy="22%" r="38%">
+      <stop offset="0%" stop-color="#C3FF38" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#0D110A" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="orbitOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#C3FF38" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#B8F229" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#3B6300" stop-opacity="0.05" />
+    </linearGradient>
+
+    <linearGradient id="orbitInner" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E9F9C6" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#5CE07B" stop-opacity="0.05" />
+    </linearGradient>
+
+    <linearGradient id="folderBack" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7EB300" />
+      <stop offset="100%" stop-color="#3B6300" />
+    </linearGradient>
+
+    <linearGradient id="folderFront" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D6FF70" />
+      <stop offset="100%" stop-color="#B8F229" />
+    </linearGradient>
+
+    <linearGradient id="strap" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#222E1A" />
+      <stop offset="100%" stop-color="#0D110A" />
+    </linearGradient>
+
+    <linearGradient id="buckle" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F5FBEA" />
+      <stop offset="100%" stop-color="#C3FF38" />
+    </linearGradient>
+
+    <linearGradient id="scanLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C3FF38" stop-opacity="0" />
+      <stop offset="50%" stop-color="#C3FF38" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#C3FF38" stop-opacity="0" />
+    </linearGradient>
+
+    <clipPath id="frameClip">
+      <rect width="1200" height="380" rx="28" />
+    </clipPath>
+  </defs>
+
+  <style>
+    @keyframes spinCW {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    @keyframes spinCCW {
+      from { transform: rotate(360deg); }
+      to   { transform: rotate(0deg); }
+    }
+    @keyframes breathe {
+      0%, 100% { transform: scale(1); }
+      50%      { transform: scale(1.035); }
+    }
+    @keyframes peek {
+      0%, 100% { transform: translateY(0px); }
+      50%      { transform: translateY(-7px); }
+    }
+    @keyframes chevLeft {
+      0%, 100% { transform: translateX(0px); }
+      50%      { transform: translateX(6px); }
+    }
+    @keyframes chevRight {
+      0%, 100% { transform: translateX(0px); }
+      50%      { transform: translateX(-6px); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.35; }
+    }
+    @keyframes auraPulse {
+      0%, 100% { opacity: 0.85; }
+      50%      { opacity: 1; }
+    }
+    @keyframes sweep {
+      0%   { transform: translateX(-380px); }
+      100% { transform: translateX(1260px); }
+    }
+
+    .orbit-cw {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spinCW 14s linear infinite;
+    }
+    .orbit-ccw {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spinCCW 9s linear infinite;
+    }
+    .emblem-breathe {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: breathe 4.2s ease-in-out infinite;
+    }
+    .sheet-peek {
+      animation: peek 3.6s ease-in-out infinite;
+    }
+    .chev-l {
+      animation: chevLeft 2.4s ease-in-out infinite;
+    }
+    .chev-r {
+      animation: chevRight 2.4s ease-in-out infinite;
+    }
+    .dot-pulse {
+      animation: pulseDot 2.2s ease-in-out infinite;
+    }
+    .aura-breathe {
+      animation: auraPulse 5s ease-in-out infinite;
+    }
+    .scan-beam {
+      animation: sweep 5.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .orbit-cw, .orbit-ccw, .emblem-breathe, .sheet-peek,
+      .chev-l, .chev-r, .dot-pulse, .aura-breathe, .scan-beam {
+        animation: none;
+      }
+    }
+  </style>
+
+  <!-- Background -->
+  <g clip-path="url(#frameClip)">
+    <rect width="1200" height="380" fill="url(#bg)" />
+    <rect class="aura-breathe" width="1200" height="380" fill="url(#aura)" />
+    <rect width="1200" height="380" fill="url(#rightTint)" />
+
+    <!-- Subtle kinetic horizon line -->
+    <rect x="0" y="378" width="1200" height="2" fill="#222E1A" />
+    <rect class="scan-beam" x="0" y="377" width="320" height="3" fill="url(#scanLine)" />
+  </g>
+
+  <!-- Outer hairline border -->
+  <rect x="1" y="1" width="1198" height="378" rx="27" fill="none" stroke="#2C3B22" stroke-width="1.5" />
+
+  <!-- Left Hero Emblem: Animated Arca Folder + Orbitals -->
+  <g transform="translate(310, 190)">
+    <!-- Outer orbital ring + satellite -->
+    <g class="orbit-cw">
+      <circle r="134" fill="none" stroke="#253614" stroke-width="1" stroke-dasharray="4 10" />
+      <path d="M 0 -134 A 134 134 0 1 1 -116 67"
+            fill="none" stroke="url(#orbitOuter)" stroke-width="4.5" stroke-linecap="round" />
+      <circle cx="0" cy="-134" r="6.5" fill="#C3FF38" />
+    </g>
+
+    <!-- Inner counter-rotating arc -->
+    <g class="orbit-ccw">
+      <path d="M 78 -78 A 110 110 0 0 1 -78 78"
+            fill="none" stroke="url(#orbitInner)" stroke-width="2.5" stroke-linecap="round" />
+    </g>
+
+    <!-- Layered Strapped Folder Emblem -->
+    <g class="emblem-breathe">
+      <g transform="translate(-148, -148) scale(0.58)">
+        <!-- Back -->
+        <path d="M108 176 C108 153.9 125.9 136 148 136 H214 C226.4 136 238.1 141.7 245.7 151.5 L262 172 H364 C386.1 172 404 189.9 404 212 V344 C404 366.1 386.1 384 364 384 H148 C125.9 384 108 366.1 108 344 Z"
+              fill="url(#folderBack)" />
+        <!-- Peeking inner sheet -->
+        <rect class="sheet-peek" x="136" y="182" width="240" height="44" rx="14" fill="#E9F9C6" fill-opacity="0.95" />
+        <!-- Front pocket -->
+        <rect x="108" y="204" width="296" height="180" rx="36" fill="url(#folderFront)" />
+        <!-- Compression strap -->
+        <rect x="234" y="204" width="44" height="180" fill="url(#strap)" />
+        <!-- Compressing chevrons -->
+        <path class="chev-l" d="M168 272 L192 294 L168 316"
+              fill="none" stroke="#0D110A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+        <path class="chev-r" d="M344 272 L320 294 L344 316"
+              fill="none" stroke="#0D110A" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" />
+        <!-- Buckle -->
+        <rect x="224" y="262" width="64" height="64" rx="18" fill="url(#buckle)" />
+        <rect x="242" y="280" width="28" height="28" rx="8" fill="#0D110A" />
+      </g>
+    </g>
+  </g>
+
+  <!-- Right Editorial Lockup -->
+  <g transform="translate(520, 108)">
+    <!-- Quiet eyebrow -->
+    <g transform="translate(2, 0)">
+      <circle class="dot-pulse" cx="5" cy="-4" r="4.5" fill="#C3FF38" />
+      <text x="20" y="0"
+            font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif"
+            font-size="13" font-weight="700" letter-spacing="2.4" fill="#C3FF38">OFFLINE-FIRST · ANDROID</text>
+    </g>
+
+    <!-- Display Wordmark -->
+    <text x="-4" y="96"
+          font-family="system-ui, -apple-system, 'Segoe UI', 'Plus Jakarta Sans', sans-serif"
+          font-size="96" font-weight="800" letter-spacing="-3.5" fill="#F1F6EA">Arca</text>
+
+    <!-- Crisp Tagline -->
+    <text x="2" y="140"
+          font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif"
+          font-size="22" font-weight="400" fill="#9DB08E">Modern archive engine &amp; file manager.</text>
+
+    <!-- Minimal Accent Pills -->
+    <g transform="translate(2, 168)">
+      <rect x="0" y="0" width="194" height="32" rx="16" fill="#253614" stroke="#3B6300" stroke-width="1" />
+      <text x="97" y="21" text-anchor="middle"
+            font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif"
+            font-size="13" font-weight="600" fill="#C3FF38">Material 3 Expressive</text>
+
+      <rect x="208" y="0" width="112" height="32" rx="16" fill="#151C10" stroke="#2C3B22" stroke-width="1" />
+      <text x="264" y="21" text-anchor="middle"
+            font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif"
+            font-size="13" font-weight="600" fill="#F1F6EA">Rust Core</text>
+    </g>
+  </g>
+</svg>
