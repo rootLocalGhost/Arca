@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
@@ -64,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +82,7 @@ import com.arca.expressive.data.OverwritePolicy
 import com.arca.expressive.data.SortField
 import com.arca.expressive.storage.ShizukuStatus
 import com.arca.expressive.ui.components.ArcaDynamicLogo
+import com.arca.expressive.ui.sheets.ChangelogSheet
 import com.arca.expressive.ui.theme.PresetSeeds
 import com.arca.expressive.ui.viewmodel.SettingsViewModel
 import kotlin.math.roundToInt
@@ -105,6 +108,7 @@ fun SettingsHubScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val shizukuStatus by viewModel.shizukuStatus.collectAsStateWithLifecycle()
     var category by remember { mutableStateOf(SettingsCategory.HUB) }
+    var showChangelog by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     BackHandler {
@@ -241,6 +245,36 @@ fun SettingsHubScreen(
                                 }
                             }
                         }
+                        item {
+                            Text(
+                                text = "About & Release Notes",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            SegmentedListItem(
+                                onClick = { showChangelog = true },
+                                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                                leadingContent = {
+                                    ExpressiveCategoryBadge(
+                                        icon = Icons.Rounded.History,
+                                        shape = MaterialShapes.Cookie9Sided.toShape()
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                supportingContent = { Text("View changes in v${BuildConfig.VERSION_NAME} and past releases") },
+                                content = { Text("What's New & Changelog", fontWeight = FontWeight.SemiBold) }
+                            )
+                        }
                     }
                     SettingsCategory.GENERAL -> item { GeneralSettingsSection(settings) { viewModel.updateSettings(it) } }
                     SettingsCategory.APPEARANCE -> item { AppearanceSettingsSection(settings) { viewModel.updateSettings(it) } }
@@ -258,6 +292,13 @@ fun SettingsHubScreen(
                 }
             }
         }
+    }
+
+    if (showChangelog) {
+        ChangelogSheet(
+            latestOnlyInitial = false,
+            onDismiss = { showChangelog = false }
+        )
     }
 }
 
@@ -448,11 +489,11 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SettingsGroupCard(
             title = "Color & Contrast",
-            subtitle = "Material 3 Expressive dynamic palette"
+            subtitle = "Signature Arca Lime default • Optional Material You"
         ) {
             SegmentedSwitchGroup(
                 items = listOf(
-                    SwitchEntry("Dynamic Wallpaper Color", "Material You (Android 12+)", settings.dynamicColor) { v ->
+                    SwitchEntry("Dynamic Wallpaper Color", "Override Lime with Material You (Android 12+)", settings.dynamicColor) { v ->
                         onUpdate { it.copy(dynamicColor = v) }
                     }
                 )
@@ -460,12 +501,14 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
 
             if (!settings.dynamicColor) {
                 Text("Custom Seed Color", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PresetSeeds.forEach { (name, argb) ->
                         val selected = settings.seedColorArgb == argb
+                        val swatchColor = Color(argb.toInt())
+                        val checkTint = if (swatchColor.luminance() > 0.5f) Color(0xFF141F0D) else Color.White
                         Surface(
                             shape = if (selected) MaterialShapes.Cookie7Sided.toShape() else CircleShape,
-                            color = Color(argb.toInt()),
+                            color = swatchColor,
                             border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null,
                             modifier = Modifier
                                 .size(42.dp)
@@ -473,7 +516,7 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                         ) {
                             if (selected) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Check, contentDescription = name, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.Check, contentDescription = name, tint = checkTint, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
@@ -483,7 +526,7 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
 
             Text("Theme Mode", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("System" to 0, "Light" to 1, "Dark" to 2).forEach { (label, mode) ->
+                listOf("System" to 0, "Light" to 1, "Dark" to 2, "Black" to 3).forEach { (label, mode) ->
                     FilterChip(
                         selected = settings.darkModeOverride == mode,
                         onClick = { onUpdate { it.copy(darkModeOverride = mode) } },
@@ -517,18 +560,20 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
             }
 
             Text("Folder Tint", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PresetSeeds.forEach { (name, argb) ->
                     val selected = settings.folderTintArgb == argb
+                    val swatchColor = Color(argb.toInt())
+                    val checkTint = if (swatchColor.luminance() > 0.5f) Color(0xFF141F0D) else Color.White
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(if (selected) MaterialShapes.Clover4Leaf.toShape() else CircleShape)
-                            .background(Color(argb.toInt()))
+                            .background(swatchColor)
                             .clickable { onUpdate { it.copy(folderTintArgb = argb) } },
                         contentAlignment = Alignment.Center
                     ) {
-                        if (selected) Icon(Icons.Rounded.Check, name, tint = Color.White, modifier = Modifier.size(16.dp))
+                        if (selected) Icon(Icons.Rounded.Check, name, tint = checkTint, modifier = Modifier.size(16.dp))
                     }
                 }
             }

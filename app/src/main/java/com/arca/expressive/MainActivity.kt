@@ -52,6 +52,7 @@ import com.arca.expressive.ui.settings.SettingsHubScreen
 import com.arca.expressive.ui.sheets.ApkInspectorSheet
 import com.arca.expressive.ui.sheets.ArchiveActionSheet
 import com.arca.expressive.ui.sheets.BatchRenameSheet
+import com.arca.expressive.ui.sheets.ChangelogSheet
 import com.arca.expressive.ui.sheets.CreateArchiveSheet
 import com.arca.expressive.ui.sheets.ExtractToDialog
 import com.arca.expressive.ui.sheets.FileActionSheet
@@ -205,6 +206,17 @@ private fun MainAppHost(
     val panes by browserViewModel.panes.collectAsStateWithLifecycle()
     val activePaneIdx by browserViewModel.activePaneIndex.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    var showChangelogOverlay by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(settings.lastSeenVersionCode) {
+        if (settings.lastSeenVersionCode > 0 && settings.lastSeenVersionCode < BuildConfig.VERSION_CODE) {
+            showChangelogOverlay = true
+        } else if (settings.lastSeenVersionCode == 0) {
+            // First install: record current version so "What's New" only pops on future updates
+            browserViewModel.markVersionSeen(BuildConfig.VERSION_CODE)
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.arca.expressive.installer.InstallResultReceiver.events.collect { outcome ->
@@ -485,11 +497,14 @@ private fun MainAppHost(
         is ActiveSheet.FileInfoAndHash -> {
             val hashResult by browserViewModel.hashResult.collectAsStateWithLifecycle()
             val isComputing by browserViewModel.isComputingHash.collectAsStateWithLifecycle()
+            val folderSizeInfo by browserViewModel.folderSizeInfo.collectAsStateWithLifecycle()
             FileInfoHashSheet(
                 node = s.node,
                 hashResult = hashResult,
                 isComputing = isComputing,
+                folderSizeInfo = folderSizeInfo,
                 onComputeHash = { browserViewModel.computeHashes(s.node) },
+                onCopied = { msg -> browserViewModel.showMessage(msg, com.arca.expressive.ui.model.StatusPillIcon.CHECK) },
                 onDismiss = { browserViewModel.dismissSheet() }
             )
         }
@@ -680,7 +695,23 @@ private fun MainAppHost(
                 }
             }
         }
+        is ActiveSheet.Changelog -> {
+            ChangelogSheet(
+                latestOnlyInitial = s.latestOnly,
+                onDismiss = { browserViewModel.dismissSheet() }
+            )
+        }
         null -> Unit
+    }
+
+    if (showChangelogOverlay) {
+        ChangelogSheet(
+            latestOnlyInitial = true,
+            onDismiss = {
+                showChangelogOverlay = false
+                browserViewModel.markVersionSeen(BuildConfig.VERSION_CODE)
+            }
+        )
     }
 }
 
