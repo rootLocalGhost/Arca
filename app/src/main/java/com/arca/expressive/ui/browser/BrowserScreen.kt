@@ -266,7 +266,7 @@ fun BrowserScreen(
                     fullPath = activePane.currentPath,
                     onSegmentClick = { seg -> viewModel.navigateBreadcrumb(seg, activePaneIdx) },
                     onRootClick = { viewModel.openStorageSwitcher() },
-                    onPathCopied = { }
+                    onPathCopied = { msg -> viewModel.showMessage(msg, StatusPillIcon.CHECK) }
                 )
 
                 AnimatedVisibility(visible = searchActive || activePane.searchFileType != SearchFileType.ALL) {
@@ -497,18 +497,21 @@ fun BrowserScreen(
                     .zIndex(30f)
             )
 
-            // Floating Quick-Drop + Multi-Select / Clipboard / Morphing Bottom Navigation Pill
+            // Floating Quick-Drop + Paste Pill (top-right of bottom bar) + Selection / Morphing Bottom Pill
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AnimatedVisibility(
                     visible = isTwoTab && activePane.hasSelection,
-                    enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
-                    exit = fadeOut(tween(140)) + slideOutVertically { it / 2 }
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 }
                 ) {
                     val otherIdx = if (activePaneIdx == 0) 1 else 0
                     val otherName = File(panes[otherIdx].currentPath).name.ifEmpty { "Tab ${otherIdx + 1}" }
@@ -523,10 +526,31 @@ fun BrowserScreen(
                     }
                 }
 
+                // Floating Paste Pill positioned above the bottom bar on the right side
                 AnimatedVisibility(
-                    visible = activePane.hasSelection || clipboard != null,
-                    enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
-                    exit = fadeOut(tween(140)) + slideOutVertically { it / 2 }
+                    visible = clipboard != null && !activePane.hasSelection && settings.bottomNavigationPill,
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    clipboard?.let { clip ->
+                        FloatingPastePill(
+                            clipboard = clip,
+                            onPaste = { viewModel.pasteClipboard(activePaneIdx) },
+                            onDismiss = { viewModel.clearClipboardAndSelection(activePaneIdx) },
+                            modifier = Modifier.padding(end = 16.dp, bottom = 4.dp)
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = activePane.hasSelection,
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 }
                 ) {
                     ExpressiveSelectionToolbar(
                         selectedCount = activePane.selectedIds.size,
@@ -551,17 +575,17 @@ fun BrowserScreen(
                             newItemDialogType = "FILE"
                         },
                         onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
-                        onPaste = { viewModel.pasteClipboard(activePaneIdx) },
                         onClearSelection = { viewModel.clearSelection(activePaneIdx) },
-                        onClearClipboard = { viewModel.clearClipboardAndSelection(activePaneIdx) },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
 
                 AnimatedVisibility(
-                    visible = !activePane.hasSelection && clipboard == null && settings.bottomNavigationPill,
-                    enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
-                    exit = fadeOut(tween(140)) + slideOutVertically { it / 2 }
+                    visible = !activePane.hasSelection && settings.bottomNavigationPill,
+                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                        slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 }
                 ) {
                     BottomExpressivePill(
                         isInArchive = activePane.isInArchive,

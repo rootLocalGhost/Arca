@@ -79,6 +79,8 @@ import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
@@ -372,9 +374,7 @@ fun ExpressiveSelectionToolbar(
     onNewFolder: () -> Unit,
     onNewFile: () -> Unit,
     onNewArchive: () -> Unit,
-    onPaste: () -> Unit,
     onClearSelection: () -> Unit,
-    onClearClipboard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var moreExpanded by remember { mutableStateOf(false) }
@@ -384,162 +384,276 @@ fun ExpressiveSelectionToolbar(
         colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
         modifier = modifier
     ) {
-        if (selectedCount > 0) {
-            IconButton(
-                onClick = onClearSelection,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .padding(end = 4.dp)
-            ) {
-                Text(
-                    text = "$selectedCount",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-            IconButton(
-                onClick = onCopy,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
-            }
-            IconButton(
-                onClick = onMove,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            ) {
-                Icon(Icons.Rounded.ContentCut, contentDescription = "Move")
-            }
-            IconButton(
-                onClick = onCompress,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            ) {
-                Icon(Icons.Rounded.Archive, contentDescription = "Compress")
-            }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            ) {
-                Icon(Icons.Rounded.Delete, contentDescription = "Delete")
-            }
-            Box(modifier = Modifier.align(Alignment.CenterVertically)) {
-                IconButton(onClick = { moreExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More actions")
-                }
-                DropdownMenu(
-                    expanded = moreExpanded,
-                    onDismissRequest = { moreExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Batch Multi-Rename") },
-                        leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
-                        onClick = {
-                            moreExpanded = false
-                            onBatchRename()
-                        }
-                    )
-                    if (selectedCount == 1) {
-                        DropdownMenuItem(
-                            text = { Text("Checksum & Hash") },
-                            leadingIcon = { Icon(Icons.Rounded.Tag, null) },
-                            onClick = {
-                                moreExpanded = false
-                                onComputeHash()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Select All") },
-                        leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
-                        onClick = {
-                            moreExpanded = false
-                            onSelectAll()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Invert Selection") },
-                        onClick = {
-                            moreExpanded = false
-                            onInvertSelection()
-                        }
-                    )
-                    if (!isInArchive) {
-                        DropdownMenuItem(
-                            text = { Text("New Folder") },
-                            leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                            onClick = {
-                                moreExpanded = false
-                                onNewFolder()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("New File") },
-                            leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) },
-                            onClick = {
-                                moreExpanded = false
-                                onNewFile()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("New Archive") },
-                            leadingIcon = { Icon(Icons.Rounded.FolderZip, null) },
-                            onClick = {
-                                moreExpanded = false
-                                onNewArchive()
-                            }
-                        )
-                    }
-                }
-            }
-        } else if (clipboard != null) {
-            IconButton(
-                onClick = onClearClipboard,
-                modifier = Modifier.align(Alignment.CenterVertically)
-            ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Cancel clipboard")
-            }
+        IconButton(
+            onClick = onClearSelection,
+            modifier = Modifier.align(Alignment.CenterVertically)
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = "Clear selection")
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .padding(end = 4.dp)
+        ) {
             Text(
-                text = "${clipboard.items.size} ready to ${if (clipboard.mode == ClipboardMode.COPY) "copy" else "move"}",
+                text = "$selectedCount",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .padding(horizontal = 6.dp)
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
+        }
+        IconButton(
+            onClick = onCopy,
+            modifier = Modifier.align(Alignment.CenterVertically)
+        ) {
+            BadgedBox(
+                badge = {
+                    val badgeCount = if (clipboard?.mode == ClipboardMode.COPY) clipboard.items.size else selectedCount
+                    if (badgeCount > 0) {
+                        Badge(
+                            containerColor = if (clipboard?.mode == ClipboardMode.COPY) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            contentColor = if (clipboard?.mode == ClipboardMode.COPY) {
+                                MaterialTheme.colorScheme.onTertiary
+                            } else {
+                                MaterialTheme.colorScheme.onPrimary
+                            }
+                        ) {
+                            Text(
+                                text = if (badgeCount > 99) "99+" else "$badgeCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            ) {
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy $selectedCount item(s)")
+            }
+        }
+        IconButton(
+            onClick = onMove,
+            modifier = Modifier.align(Alignment.CenterVertically)
+        ) {
+            BadgedBox(
+                badge = {
+                    val badgeCount = if (clipboard?.mode == ClipboardMode.MOVE) clipboard.items.size else selectedCount
+                    if (badgeCount > 0) {
+                        Badge(
+                            containerColor = if (clipboard?.mode == ClipboardMode.MOVE) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            },
+                            contentColor = if (clipboard?.mode == ClipboardMode.MOVE) {
+                                MaterialTheme.colorScheme.onTertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondary
+                            }
+                        ) {
+                            Text(
+                                text = if (badgeCount > 99) "99+" else "$badgeCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            ) {
+                Icon(Icons.Rounded.ContentCut, contentDescription = "Cut $selectedCount item(s)")
+            }
+        }
+        IconButton(
+            onClick = onCompress,
+            modifier = Modifier.align(Alignment.CenterVertically)
+        ) {
+            Icon(Icons.Rounded.Archive, contentDescription = "Compress")
+        }
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.align(Alignment.CenterVertically)
+        ) {
+            Icon(Icons.Rounded.Delete, contentDescription = "Delete")
+        }
+        Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+            IconButton(onClick = { moreExpanded = true }) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More actions")
+            }
+            DropdownMenu(
+                expanded = moreExpanded,
+                onDismissRequest = { moreExpanded = false }
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Batch Multi-Rename") },
+                    leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) },
+                    onClick = {
+                        moreExpanded = false
+                        onBatchRename()
+                    }
+                )
+                if (selectedCount == 1) {
+                    DropdownMenuItem(
+                        text = { Text("Checksum & Hash") },
+                        leadingIcon = { Icon(Icons.Rounded.Tag, null) },
+                        onClick = {
+                            moreExpanded = false
+                            onComputeHash()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Select All") },
+                    leadingIcon = { Icon(Icons.Rounded.SelectAll, null) },
+                    onClick = {
+                        moreExpanded = false
+                        onSelectAll()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Invert Selection") },
+                    onClick = {
+                        moreExpanded = false
+                        onInvertSelection()
+                    }
+                )
+                if (!isInArchive) {
+                    DropdownMenuItem(
+                        text = { Text("New Folder") },
+                        leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                        onClick = {
+                            moreExpanded = false
+                            onNewFolder()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("New File") },
+                        leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) },
+                        onClick = {
+                            moreExpanded = false
+                            onNewFile()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("New Archive") },
+                        leadingIcon = { Icon(Icons.Rounded.FolderZip, null) },
+                        onClick = {
+                            moreExpanded = false
+                            onNewArchive()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact M3 Expressive floating Paste pill anchored above the bottom bar on the right.
+ * Displays the active clipboard mode icon (Copy/Cut) with a corner item count badge.
+ */
+@Composable
+fun FloatingPastePill(
+    clipboard: ClipboardState,
+    onPaste: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isMove = clipboard.mode == ClipboardMode.MOVE
+    val count = clipboard.items.size
+    val containerColor = if (isMove) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = if (isMove) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    val badgeColor = if (isMove) {
+        MaterialTheme.colorScheme.secondary
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val badgeContentColor = if (isMove) {
+        MaterialTheme.colorScheme.onSecondary
+    } else {
+        MaterialTheme.colorScheme.onPrimary
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = containerColor,
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
             Surface(
                 onClick = onPaste,
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .padding(horizontal = 4.dp)
+                color = containerColor
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentPaste,
-                        contentDescription = "Paste Here",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    BadgedBox(
+                        badge = {
+                            Badge(
+                                containerColor = badgeColor,
+                                contentColor = badgeContentColor
+                            ) {
+                                Text(
+                                    text = if (count > 99) "99+" else "$count",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (isMove) Icons.Rounded.ContentCut else Icons.Rounded.ContentCopy,
+                            contentDescription = if (isMove) "Move $count item(s)" else "Copy $count item(s)",
+                            tint = contentColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Text(
-                        text = "Paste Here",
+                        text = if (isMove) "Paste Here" else "Paste",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = contentColor
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ContentPaste,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear clipboard",
+                    tint = contentColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
