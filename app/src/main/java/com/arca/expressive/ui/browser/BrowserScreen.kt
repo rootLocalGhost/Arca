@@ -47,7 +47,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -70,7 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
@@ -121,7 +121,7 @@ fun BrowserScreen(
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val isTwoTab = settings.twoTabLayout
-    val isDualPane = isTwoTab && currentWindowAdaptiveInfo().windowSizeClass.isWidthAtLeastBreakpoint(600)
+    val isDualPane = isTwoTab && currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(600)
 
     var searchActive by remember { mutableStateOf(false) }
     var newItemDialogType by remember { mutableStateOf<String?>(null) } // "FOLDER" or "FILE"
@@ -620,7 +620,7 @@ fun BrowserScreen(
         val isFolder = newItemDialogType == "FOLDER"
         ArcaCustomInputDialog(
             title = if (isFolder) "New Folder" else "New File",
-            icon = if (isFolder) Icons.Rounded.CreateNewFolder else Icons.Rounded.NoteAdd,
+            icon = if (isFolder) Icons.Rounded.CreateNewFolder else Icons.AutoMirrored.Rounded.NoteAdd,
             label = if (isFolder) "Folder name" else "File name",
             value = newItemName,
             onValueChange = { newItemName = it },

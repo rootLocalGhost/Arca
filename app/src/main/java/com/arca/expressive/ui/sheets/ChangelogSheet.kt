@@ -129,11 +129,11 @@ fun ChangelogSheet(
                 )
             } else {
                 val visibleReleases = if (showAll) releases else listOf(releases.first())
+                val effectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 AnimatedContent(
                     targetState = visibleReleases,
                     transitionSpec = {
-                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) togetherWith
-                            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
                     },
                     label = "changelog_content"
                 ) { list ->

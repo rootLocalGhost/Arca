@@ -36,7 +36,7 @@ data class ApkMetadata(
 
 @Singleton
 class ApkInstallerManager @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val nativeEngine: NativeArchiveEngine,
     private val shizukuBackend: ShizukuBackend
 ) {

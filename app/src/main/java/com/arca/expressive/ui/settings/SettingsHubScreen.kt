@@ -36,7 +36,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -219,7 +219,7 @@ fun SettingsHubScreen(
                             val cats = listOf(
                                 Triple(SettingsCategory.GENERAL, Icons.Rounded.Tune, MaterialShapes.Cookie7Sided.toShape()),
                                 Triple(SettingsCategory.APPEARANCE, Icons.Rounded.Palette, MaterialShapes.Clover4Leaf.toShape()),
-                                Triple(SettingsCategory.FILE_LIST, Icons.Rounded.ViewList, MaterialShapes.SoftBurst.toShape()),
+                                Triple(SettingsCategory.FILE_LIST, Icons.AutoMirrored.Rounded.ViewList, MaterialShapes.SoftBurst.toShape()),
                                 Triple(SettingsCategory.ARCHIVE_ENGINE, Icons.Rounded.Speed, MaterialShapes.Sunny.toShape()),
                                 Triple(SettingsCategory.PRIVILEGED, Icons.Rounded.Security, MaterialShapes.Arch.toShape())
                             )

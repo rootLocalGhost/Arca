@@ -35,7 +35,7 @@ data class ShizukuStatus(
 
 @Singleton
 class ShizukuBackend @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) : StorageBackend {
 
     override val kind: BackendKind = BackendKind.SHIZUKU
@@ -88,7 +88,7 @@ class ShizukuBackend @Inject constructor(
             Shizuku.addBinderDeadListener(binderDeadListener)
             Shizuku.addRequestPermissionResultListener(permissionListener)
             refreshStatus()
-        }
+        }.getOrNull()
     }
 
     fun refreshStatus() {
@@ -121,7 +121,7 @@ class ShizukuBackend @Inject constructor(
     fun bindService() {
         runCatching {
             Shizuku.bindUserService(userServiceArgs, serviceConnection)
-        }
+        }.getOrNull()
     }
 
     private suspend fun ensureService(): IShizukuFileService? {

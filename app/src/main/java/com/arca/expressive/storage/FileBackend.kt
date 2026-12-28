@@ -17,7 +17,7 @@ import javax.inject.Singleton
 
 @Singleton
 class FileBackend @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) : StorageBackend {
 
     override val kind: BackendKind = BackendKind.POSIX

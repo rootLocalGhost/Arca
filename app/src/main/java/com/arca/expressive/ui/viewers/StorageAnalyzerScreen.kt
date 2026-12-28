@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderDelete
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Scanner
 import androidx.compose.material.icons.rounded.Storage
@@ -235,7 +235,7 @@ fun StorageAnalyzerScreen(
                             ),
                             BreakdownCategory(
                                 "Other", analysis.otherBytes, MaterialTheme.colorScheme.outline,
-                                MaterialShapes.Pill.toShape(), Icons.Rounded.InsertDriveFile
+                                MaterialShapes.Pill.toShape(), Icons.AutoMirrored.Rounded.InsertDriveFile
                             )
                         )
                         val total = analysis.totalBytes.coerceAtLeast(1L)

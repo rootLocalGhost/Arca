@@ -21,7 +21,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderZip
@@ -249,7 +249,7 @@ fun ApkInspectorSheet(
                         onClick = { onDismiss(); onExtractToCustom() },
                         shapes = ListItemDefaults.segmentedShapes(10, count),
                         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                        leadingContent = { Icon(Icons.Rounded.DriveFileMove, null) },
+                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, null) },
                         content = { Text("Extract...", fontWeight = FontWeight.SemiBold) }
                     )
                     SegmentedListItem(

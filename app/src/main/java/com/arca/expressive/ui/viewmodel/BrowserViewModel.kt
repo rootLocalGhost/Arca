@@ -63,7 +63,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class BrowserViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val storageRepository: StorageRepository,
     private val settingsRepository: SettingsRepository,
     private val nativeEngine: NativeArchiveEngine,
@@ -308,7 +308,7 @@ class BrowserViewModel @Inject constructor(
             }.toTypedArray()
             runCatching {
                 MediaScannerConnection.scanFile(context, targets, null, null)
-            }
+            }.getOrNull()
             withContext(Dispatchers.Main) {
                 refreshPane(paneIndex, silent = true)
             }
@@ -318,7 +318,7 @@ class BrowserViewModel @Inject constructor(
     private fun notifyMediaScanner(path: String) {
         runCatching {
             MediaScannerConnection.scanFile(context, arrayOf(path), null, null)
-        }
+        }.getOrNull()
     }
 
     private fun updateDirectoryWatcher(paneIndex: Int) {
@@ -361,7 +361,7 @@ class BrowserViewModel @Inject constructor(
             observer.startWatching()
             dirWatchers[paneIndex] = observer
             watchedPaths[paneIndex] = targetPath
-        }
+        }.getOrNull()
     }
 
     fun refreshPane(paneIndex: Int = _activePaneIndex.value, silent: Boolean = false) {
@@ -1418,7 +1418,7 @@ class BrowserViewModel @Inject constructor(
         }
         runCatching {
             context.startActivity(chooser)
-        }
+        }.getOrNull()
     }
 
     fun extractHere(node: StorageNode, password: String? = null) {
@@ -1678,6 +1678,6 @@ class BrowserViewModel @Inject constructor(
             observer?.stopWatching()
             dirWatchers[idx] = null
         }
-        runCatching { context.unbindService(serviceConnection) }
+        runCatching { context.unbindService(serviceConnection) }.getOrNull()
     }
 }

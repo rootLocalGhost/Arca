@@ -89,7 +89,7 @@ data class AppSettings(
 
 @Singleton
 class SettingsRepository @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
     private object Keys {
         val HOME_FOLDER = stringPreferencesKey("home_folder")

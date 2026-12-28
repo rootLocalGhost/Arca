@@ -19,7 +19,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
@@ -116,14 +116,14 @@ fun ImageActionSheet(
                     onClick = { onDismiss(); onOpen() },
                     shapes = ListItemDefaults.segmentedShapes(0, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    leadingContent = { Icon(Icons.Rounded.OpenInNew, null) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                     content = { Text("Open", fontWeight = FontWeight.SemiBold) }
                 )
                 SegmentedListItem(
                     onClick = { onDismiss(); onOpenWith() },
                     shapes = ListItemDefaults.segmentedShapes(1, count),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    leadingContent = { Icon(Icons.Rounded.OpenInNew, null) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) },
                     supportingContent = { Text("Choose another app") },
                     content = { Text("Open With...", fontWeight = FontWeight.SemiBold) }
                 )

@@ -35,7 +35,11 @@ val computedVersionCode = vMajor * 10000 + vMinor * 100 + vPatch
 
 android {
     namespace = "com.arca.expressive"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
     ndkVersion = "28.0.13004108"
 
     defaultConfig {

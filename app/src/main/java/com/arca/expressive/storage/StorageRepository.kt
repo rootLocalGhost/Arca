@@ -27,7 +27,7 @@ data class ArchiveContext(
 
 @Singleton
 class StorageRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     val fileBackend: FileBackend,
     val shizukuBackend: ShizukuBackend,
     val safBackend: SafBackend,

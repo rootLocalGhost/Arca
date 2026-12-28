@@ -69,13 +69,13 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -345,7 +345,7 @@ fun SortAndFilterHeader(
                             contentPadding = PaddingValues(horizontal = 10.dp)
                         ) {
                             Icon(
-                                imageVector = if (isGrid) Icons.Rounded.ViewList else Icons.Rounded.GridView,
+                                imageVector = if (isGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                                 contentDescription = "Toggle layout",
                                 modifier = Modifier.size(18.dp)
                             )
@@ -533,7 +533,7 @@ fun ExpressiveSelectionToolbar(
                     )
                     DropdownMenuItem(
                         text = { Text("New File") },
-                        leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, null) },
                         onClick = {
                             moreExpanded = false
                             onNewFile()
@@ -918,7 +918,7 @@ fun BottomExpressivePill(
                                     text = { Text("New File", fontWeight = FontWeight.SemiBold) },
                                     leadingIcon = {
                                         Icon(
-                                            Icons.Rounded.NoteAdd,
+                                            Icons.AutoMirrored.Rounded.NoteAdd,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.secondary
                                         )
@@ -1483,7 +1483,7 @@ fun CreateFabMenu(
                 expanded = false
                 onNewFile()
             },
-            icon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+            icon = { Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = null) },
             text = { Text("New File") }
         )
     }
