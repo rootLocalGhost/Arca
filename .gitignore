@@ -86,6 +86,9 @@ ehthumbs.db
 # IDE / Agent Artifacts
 .artifacts/
 
+# Generated Assets (synced from root CHANGELOG.md by Gradle syncChangelogAsset)
+app/src/main/assets/CHANGELOG.md
+
 # Rust / Cargo (rust-core)
 rust-core/target/
 **/target/
