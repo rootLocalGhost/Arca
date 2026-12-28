@@ -40,6 +40,21 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Verify Tag, version.properties & CHANGELOG.md Match
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          ./gradlew verifyVersionSync -PARCA_TAG="$TAG_VERSION"
+          PROP_MAJOR=$(grep '^VERSION_MAJOR=' version.properties | cut -d= -f2)
+          PROP_MINOR=$(grep '^VERSION_MINOR=' version.properties | cut -d= -f2)
+          PROP_PATCH=$(grep '^VERSION_PATCH=' version.properties | cut -d= -f2)
+          PROP_VERSION="${PROP_MAJOR}.${PROP_MINOR}.${PROP_PATCH}"
+          if [ "$TAG_VERSION" != "$PROP_VERSION" ]; then
+            echo "::error::Git tag '$GITHUB_REF_NAME' ($TAG_VERSION) does not match version.properties ($PROP_VERSION)!"
+            echo "::error::Update version.properties and CHANGELOG.md before tagging a release."
+            exit 1
+          fi
+          echo "Release version verified: v$PROP_VERSION"
+
       - name: Decode Keystore (if configured)
         id: signing
         env:
