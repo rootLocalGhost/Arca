@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Tag
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arca.expressive.core.HashResultNative
 import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.ui.model.FolderSizeInfo
 import com.arca.expressive.ui.util.formatBytes
 import com.arca.expressive.ui.util.formatTimestamp
 
@@ -51,7 +54,9 @@ fun FileInfoHashSheet(
     node: StorageNode,
     hashResult: HashResultNative?,
     isComputing: Boolean,
+    folderSizeInfo: FolderSizeInfo? = null,
     onComputeHash: () -> Unit,
+    onCopied: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -61,6 +66,7 @@ fun FileInfoHashSheet(
     fun copyText(label: String, value: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText(label, value))
+        onCopied("$label copied")
     }
 
     ModalBottomSheet(
@@ -94,7 +100,46 @@ fun FileInfoHashSheet(
                 ) {
                     InfoRow("Path", node.path)
                     InfoRow("Type", if (node.isDirectory) "Directory" else node.extension.uppercase().ifEmpty { "File" })
-                    InfoRow("Size", if (node.isDirectory) "-" else "${formatBytes(node.size)} (${node.size} bytes)")
+                    if (node.isDirectory) {
+                        val info = folderSizeInfo
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (info?.isCalculating == true) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        info == null -> "Unavailable"
+                                        info.isCalculating -> "${formatBytes(info.totalBytes)}..."
+                                        else -> "${formatBytes(info.totalBytes)} (${info.totalBytes} bytes)"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (info != null && (info.fileCount > 0 || info.folderCount > 0 || !info.isCalculating)) {
+                            val fileWord = if (info.fileCount == 1) "file" else "files"
+                            val folderWord = if (info.folderCount == 1) "folder" else "folders"
+                            InfoRow("Contents", "${info.fileCount} $fileWord, ${info.folderCount} $folderWord")
+                        }
+                    } else {
+                        InfoRow("Size", "${formatBytes(node.size)} (${node.size} bytes)")
+                    }
                     if (node.lastModifiedMillis > 0L) {
                         InfoRow("Modified", formatTimestamp(node.lastModifiedMillis, includeTime = true))
                     }
@@ -139,6 +184,13 @@ fun FileInfoHashSheet(
                         onValueChange = { expectedHash = it.trim().lowercase() },
                         label = { Text("Compare with expected hash") },
                         singleLine = true,
+                        trailingIcon = if (expectedHash.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { expectedHash = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear hash")
+                                }
+                            }
+                        } else null,
                         modifier = Modifier.fillMaxWidth()
                     )
 

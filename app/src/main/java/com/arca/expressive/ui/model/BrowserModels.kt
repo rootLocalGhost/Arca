@@ -58,6 +58,13 @@ data class ClipboardState(
     val sourcePath: String
 )
 
+data class FolderSizeInfo(
+    val totalBytes: Long = 0L,
+    val fileCount: Int = 0,
+    val folderCount: Int = 0,
+    val isCalculating: Boolean = false
+)
+
 data class BreadcrumbSegment(
     val label: String,
     val targetPath: String,
@@ -190,6 +197,7 @@ sealed interface ActiveSheet {
     data class BatchRename(val nodes: List<StorageNode>) : ActiveSheet
     data object StorageSwitcher : ActiveSheet
     data object QuickJump : ActiveSheet
+    data class Changelog(val latestOnly: Boolean = false) : ActiveSheet
     data class PasswordPrompt(
         val archiveNode: StorageNode,
         val pendingAction: String // "BROWSE", "EXTRACT_HERE", "EXTRACT_SUB", "TEST"

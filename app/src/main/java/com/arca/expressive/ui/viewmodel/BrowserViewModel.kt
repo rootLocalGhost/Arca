@@ -38,6 +38,7 @@ import com.arca.expressive.ui.model.CleanerItem
 import com.arca.expressive.ui.model.CleanerScanResult
 import com.arca.expressive.ui.model.ClipboardMode
 import com.arca.expressive.ui.model.ClipboardState
+import com.arca.expressive.ui.model.FolderSizeInfo
 import com.arca.expressive.ui.model.PaneState
 import com.arca.expressive.ui.model.SearchFileType
 import com.arca.expressive.ui.model.StatusPillEvent
@@ -47,6 +48,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -152,6 +154,9 @@ class BrowserViewModel @Inject constructor(
     val hashResult: StateFlow<HashResultNative?> = _hashResult.asStateFlow()
     private val _isComputingHash = MutableStateFlow(false)
     val isComputingHash: StateFlow<Boolean> = _isComputingHash.asStateFlow()
+    private val _folderSizeInfo = MutableStateFlow<FolderSizeInfo?>(null)
+    val folderSizeInfo: StateFlow<FolderSizeInfo?> = _folderSizeInfo.asStateFlow()
+    private var folderSizeJob: Job? = null
 
     // APK Inspector state
     private val _apkMetadata = MutableStateFlow<ApkMetadata?>(null)
@@ -260,6 +265,8 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun dismissSheet() {
+        folderSizeJob?.cancel()
+        folderSizeJob = null
         _activeSheet.value = null
     }
 
@@ -913,6 +920,10 @@ class BrowserViewModel @Inject constructor(
         val nodes = explicitNodes ?: pane.selectedNodes
         if (nodes.isEmpty()) return
         _clipboard.value = ClipboardState(mode, nodes, pane.currentPath)
+        clearSelection(paneIndex)
+        val actionWord = if (mode == ClipboardMode.COPY) "copy" else "move"
+        val noun = if (nodes.size == 1) "item" else "items"
+        showStatusPill("${nodes.size} $noun ready to $actionWord", StatusPillIcon.INFO, durationMs = 2000L)
     }
 
     fun clearClipboardAndSelection(paneIndex: Int = _activePaneIndex.value) {
@@ -939,28 +950,35 @@ class BrowserViewModel @Inject constructor(
             return
         }
         val policy = settings.value.overwritePolicy
-        val conflicts = clip.items.map { it.name }.filter { File(targetPane.currentPath, it).exists() }
-        if (policy == OverwritePolicy.ASK && conflicts.isNotEmpty()) {
-            _activeSheet.value = ActiveSheet.OverwriteConflict(
-                pendingSources = clip.items,
-                destDir = targetPane.currentPath,
-                move = clip.mode == ClipboardMode.MOVE,
-                conflictingNames = conflicts
+        viewModelScope.launch {
+            val conflicts = if (policy == OverwritePolicy.ASK) {
+                withContext(Dispatchers.IO) {
+                    clip.items.map { it.name }.filter { File(targetPane.currentPath, it).exists() }
+                }
+            } else emptyList()
+
+            if (policy == OverwritePolicy.ASK && conflicts.isNotEmpty()) {
+                _activeSheet.value = ActiveSheet.OverwriteConflict(
+                    pendingSources = clip.items,
+                    destDir = targetPane.currentPath,
+                    move = clip.mode == ClipboardMode.MOVE,
+                    conflictingNames = conflicts
+                )
+                return@launch
+            }
+            enqueueJob(
+                ArchiveJobSpec.CopyOrMove(
+                    title = if (clip.mode == ClipboardMode.MOVE) "Moving items" else "Copying items",
+                    sources = clip.items,
+                    destDir = targetPane.currentPath,
+                    move = clip.mode == ClipboardMode.MOVE,
+                    bufferSizeBytes = settings.value.ioBufferSizeKb * 1024,
+                    overwritePolicy = policy
+                )
             )
-            return
+            _clipboard.value = null
+            clearSelection(targetPaneIndex)
         }
-        enqueueJob(
-            ArchiveJobSpec.CopyOrMove(
-                title = if (clip.mode == ClipboardMode.MOVE) "Moving items" else "Copying items",
-                sources = clip.items,
-                destDir = targetPane.currentPath,
-                move = clip.mode == ClipboardMode.MOVE,
-                bufferSizeBytes = settings.value.ioBufferSizeKb * 1024,
-                overwritePolicy = policy
-            )
-        )
-        _clipboard.value = null
-        clearSelection(targetPaneIndex)
     }
 
     fun resolveOverwriteConflict(chosenPolicy: OverwritePolicy, paneIndex: Int = _activePaneIndex.value) {
@@ -1138,7 +1156,89 @@ class BrowserViewModel @Inject constructor(
 
     fun openFileInfoSheet(node: StorageNode) {
         _hashResult.value = null
+        folderSizeJob?.cancel()
+        _folderSizeInfo.value = null
         _activeSheet.value = ActiveSheet.FileInfoAndHash(node)
+        if (node.isDirectory) {
+            computeFolderSize(node)
+        }
+    }
+
+    private fun computeFolderSize(node: StorageNode) {
+        val activePane = _panes.value.getOrNull(_activePaneIndex.value)
+        val arcContext = if (node.backend == BackendKind.ARCHIVE_VIRTUAL) activePane?.archiveContext else null
+
+        if (arcContext != null) {
+            val prefix = node.archiveInternalPath.orEmpty().trim('/').let { if (it.isEmpty()) "" else "$it/" }
+            var totalBytes = 0L
+            var files = 0
+            var folders = 0
+            for (ent in arcContext.allEntries) {
+                val clean = ent.path.replace('\\', '/').trimStart('/')
+                if (prefix.isEmpty() || clean.startsWith(prefix)) {
+                    if (ent.isDir) folders++ else {
+                        files++
+                        totalBytes += ent.size.coerceAtLeast(0L)
+                    }
+                }
+            }
+            _folderSizeInfo.value = FolderSizeInfo(
+                totalBytes = totalBytes,
+                fileCount = files,
+                folderCount = folders,
+                isCalculating = false
+            )
+            return
+        }
+
+        _folderSizeInfo.value = FolderSizeInfo(isCalculating = true)
+        folderSizeJob = viewModelScope.launch(Dispatchers.IO) {
+            var totalBytes = 0L
+            var fileCount = 0
+            var folderCount = 0
+            var visited = 0
+            val stack = ArrayDeque<File>()
+            val root = File(node.path)
+            if (root.exists() && root.canRead()) {
+                stack.addLast(root)
+                while (stack.isNotEmpty() && isActive) {
+                    val dir = stack.removeFirst()
+                    val children = dir.listFiles() ?: continue
+                    for (child in children) {
+                        if (!isActive) break
+                        visited++
+                        if (child.isDirectory) {
+                            val isSymlink = runCatching {
+                                java.nio.file.Files.isSymbolicLink(child.toPath())
+                            }.getOrDefault(false)
+                            if (!isSymlink) {
+                                folderCount++
+                                stack.addLast(child)
+                            }
+                        } else {
+                            fileCount++
+                            totalBytes += child.length().coerceAtLeast(0L)
+                        }
+                        if (visited % 250 == 0) {
+                            _folderSizeInfo.value = FolderSizeInfo(
+                                totalBytes = totalBytes,
+                                fileCount = fileCount,
+                                folderCount = folderCount,
+                                isCalculating = true
+                            )
+                        }
+                    }
+                }
+            }
+            if (isActive) {
+                _folderSizeInfo.value = FolderSizeInfo(
+                    totalBytes = totalBytes,
+                    fileCount = fileCount,
+                    folderCount = folderCount,
+                    isCalculating = false
+                )
+            }
+        }
     }
 
     fun computeHashes(node: StorageNode) {
@@ -1307,8 +1407,9 @@ class BrowserViewModel @Inject constructor(
                 File(node.path)
             )
         }.getOrNull() ?: return
+        val mimeType = context.contentResolver.getType(uri)?.takeIf { it != "*/*" } ?: node.mimeType()
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "*/*"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -1556,8 +1657,23 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
+    fun markVersionSeen(versionCode: Int) {
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(lastSeenVersionCode = versionCode) }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        folderSizeJob?.cancel()
+        refreshJobs.forEachIndexed { idx, job ->
+            job?.cancel()
+            refreshJobs[idx] = null
+        }
+        watchDebounceJobs.forEachIndexed { idx, job ->
+            job?.cancel()
+            watchDebounceJobs[idx] = null
+        }
         dirWatchers.forEachIndexed { idx, observer ->
             observer?.stopWatching()
             dirWatchers[idx] = null
