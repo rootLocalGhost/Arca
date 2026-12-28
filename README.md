@@ -4,7 +4,7 @@
 
 <br />
 
-[![Version](https://img.shields.io/badge/version-1.5.0-B8F229?style=for-the-badge&labelColor=0D110A)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.0.0-B8F229?style=for-the-badge&labelColor=0D110A)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/Android-10%20%E2%80%93%2016%20(API%2029%E2%80%9336)-C3FF38?style=for-the-badge&labelColor=0D110A)](app/build.gradle.kts)
 [![License](https://img.shields.io/badge/License-PolyForm--Noncommercial--1.0.0-E9F9C6?style=for-the-badge&labelColor=0D110A)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/arca-app/arca/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0D110A&color=C3FF38)](.github/workflows/ci.yml)
@@ -108,6 +108,9 @@ SKIP_CARGO_BUILD=true ./gradlew assembleDebug
 # 3. Run unit tests & Rust tests
 ./gradlew testDebugUnitTest
 cargo test --manifest-path rust-core/Cargo.toml
+
+# 4. Update all dependencies of you want
+cargo update --manifest-path rust-core/Cargo.toml; .\gradlew.bat :app:compileDebugKotlin -PbuildRust=false
 ```
 
 See [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md) for release signing, reproducible builds, and Orion Store packaging.

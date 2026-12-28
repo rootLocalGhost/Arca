@@ -5,6 +5,26 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-28
+
+### Added
+- **Signature Arca Lime Theme**: New default Material 3 Expressive palette across **Light** (`#F7F9F4` / `#B8F229` / `#3B6300`), **Dark** (`#0D110A` / `#C3FF38`), and **Black (AMOLED)** (`#000000` / `#C3FF38`) modes, with optional Material You dynamic wallpaper colors in Settings.
+- **Redesigned Brand Identity**: New adaptive launcher icon, updated animated `ArcaDynamicLogo`, refreshed `assets/icon.svg` and `assets/icon.png`, and a clean animated `assets/hero.svg` banner with reduced-motion support.
+- **Floating Paste Pill UX**: Copy/Cut now stages the clipboard, clears selection immediately, returns to the normal bottom pill, and shows a compact `FloatingPastePill` above the bottom bar on the right with a corner count `Badge`.
+- **Async Folder Size Calculation**: `FileInfoHashSheet` now calculates folder size, file count, and subfolder count asynchronously with live progress, symlink-loop protection, and virtual archive folder support.
+- **In-App Changelog & What's New**: Bundled `CHANGELOG.md` viewer accessible from Settings with a one-time **What's New** sheet after updates.
+- **Automated Version Management**: Single-source-of-truth `version.properties` with automatic monotonic `versionCode` derivation (`MAJOR * 10000 + MINOR * 100 + PATCH`), Gradle `verifyVersionSync` / `syncChangelogAsset`, and release tag validation in CI.
+
+### Changed
+- **M3 Expressive Motion & Shapes**: Adopted `MaterialTheme.motionScheme.fastSpatialSpec()` / `fastEffectsSpec()` for bottom bar and paste pill transitions, and aligned `ExpressiveShapes` to `4 / 12 / 16 / 20 / 28.dp`.
+- **Dependencies & Native Core**: Updated Android/Gradle and Rust dependencies and rebuilt `libarchive_core.so` and `libsevenz_rust2.so` (`arm64-v8a` and `x86_64`).
+- **Documentation & Agent Guides**: Expanded `README.md` with project history, versioning guide, and feedback links; added `.agents/` guides and checklist.
+
+### Fixed
+- **Settings Persistence**: Unified `SettingsRepository` decoding via `decodeSettings(prefs)` so changing any setting no longer resets `matchThemeFolderColor` or `searchBarPosition`.
+- **Thread Safety & Cancellation**: Replaced top-level `SimpleDateFormat` with `java.time.format.DateTimeFormatter`, added cancellation support to `FileBackend.copyOrMove` and `ArchiveOperationService`, and cleaned up ViewModel jobs in `onCleared()`.
+- **UI & Security Hardening**: Wired breadcrumb copy confirmation capsule, moved clipboard conflict checks off the Main thread, resolved real MIME types when sharing, disabled `allowBackup`, removed unused `foregroundServiceType="dataSync"`, and tightened `ShizukuUserService.runShellCommand()` filtering.
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
