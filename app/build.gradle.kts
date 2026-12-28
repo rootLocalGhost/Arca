@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,6 +7,31 @@ plugins {
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
 }
+
+// Single source of truth for versioning (root version.properties).
+// versionCode is monotonically derived from SemVer so it can never be forgotten on release.
+val versionPropsFile = rootProject.file("version.properties")
+val versionProps = Properties().apply {
+    if (versionPropsFile.exists()) {
+        versionPropsFile.inputStream().use { load(it) }
+    }
+}
+val versionOverride = (project.findProperty("versionName") as String?)
+    ?: System.getenv("ARCA_VERSION_NAME")
+val semverParts = if (!versionOverride.isNullOrBlank()) {
+    versionOverride.removePrefix("v").split(".")
+} else {
+    listOf(
+        versionProps.getProperty("VERSION_MAJOR", "1"),
+        versionProps.getProperty("VERSION_MINOR", "0"),
+        versionProps.getProperty("VERSION_PATCH", "0")
+    )
+}
+val vMajor = semverParts.getOrNull(0)?.toIntOrNull() ?: 1
+val vMinor = semverParts.getOrNull(1)?.toIntOrNull() ?: 0
+val vPatch = semverParts.getOrNull(2)?.toIntOrNull() ?: 0
+val computedVersionName = "$vMajor.$vMinor.$vPatch"
+val computedVersionCode = vMajor * 10000 + vMinor * 100 + vPatch
 
 android {
     namespace = "com.arca.expressive"
@@ -16,8 +42,8 @@ android {
         applicationId = "com.arca.expressive"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.5.0"
+        versionCode = computedVersionCode
+        versionName = computedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -128,12 +154,44 @@ val cargoBuildRelease = tasks.register<Exec>("cargoBuildRelease") {
     }
 }
 
+val syncChangelogAsset = tasks.register<Copy>("syncChangelogAsset") {
+    group = "arca"
+    description = "Sync root CHANGELOG.md into app assets for the in-app What's New & Changelog viewer"
+    from("${rootProject.projectDir}/CHANGELOG.md")
+    into("${projectDir}/src/main/assets")
+}
+
+val verifyVersionSync = tasks.register("verifyVersionSync") {
+    group = "verification"
+    description = "Verify version.properties matches the latest release entry in CHANGELOG.md"
+    doLast {
+        val changelogFile = file("${rootProject.projectDir}/CHANGELOG.md")
+        if (!changelogFile.exists()) return@doLast
+        val latestMatch = Regex("""(?m)^##\s+\[([^\]]+)]""").find(changelogFile.readText())
+            ?: throw GradleException("No release header (## [x.y.z]) found in CHANGELOG.md")
+        val changelogVersion = latestMatch.groupValues[1].trim()
+        if (changelogVersion != computedVersionName) {
+            throw GradleException(
+                "Version mismatch! version.properties / override is '$computedVersionName' " +
+                    "(versionCode $computedVersionCode), but latest CHANGELOG.md entry is '$changelogVersion'. " +
+                    "Update both before releasing."
+            )
+        }
+        logger.lifecycle("Version verified: v$computedVersionName (versionCode $computedVersionCode)")
+    }
+}
+
 tasks.named("preBuild") {
+    dependsOn(syncChangelogAsset)
     if (project.findProperty("buildRust")?.toString()?.toBoolean() != false &&
         System.getenv("SKIP_CARGO_BUILD") != "true"
     ) {
         dependsOn(cargoBuildRelease)
     }
+}
+
+tasks.named("check") {
+    dependsOn(verifyVersionSync)
 }
 
 dependencies {
