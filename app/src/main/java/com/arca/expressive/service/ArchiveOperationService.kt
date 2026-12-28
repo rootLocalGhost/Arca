@@ -117,6 +117,8 @@ class ArchiveOperationService : LifecycleService() {
     private val pendingJobs = MutableStateFlow<List<ArchiveJobSpec>>(emptyList())
 
     private var activeNativeOpId: Long = -1L
+    @Volatile
+    private var copyMoveCancelled: Boolean = false
     private var workerJob: Job? = null
 
     inner class LocalBinder : Binder() {
@@ -160,7 +162,16 @@ class ArchiveOperationService : LifecycleService() {
         val opId = activeNativeOpId
         if (opId > 0) {
             nativeEngine.cancelOperation(opId)
+        } else {
+            copyMoveCancelled = true
         }
+    }
+
+    override fun onDestroy() {
+        copyMoveCancelled = true
+        workerJob?.cancel()
+        jobQueue.close()
+        super.onDestroy()
     }
 
     fun clearBanner() {
@@ -335,14 +346,16 @@ class ArchiveOperationService : LifecycleService() {
                 }
 
                 is ArchiveJobSpec.CopyOrMove -> {
+                    copyMoveCancelled = false
                     var lastTime = System.currentTimeMillis()
                     var lastBytes = 0L
-                    storageRepository.fileBackend.copyOrMove(
+                    val completed = storageRepository.fileBackend.copyOrMove(
                         sources = spec.sources,
                         destDir = spec.destDir,
                         move = spec.move,
                         bufferSize = spec.bufferSizeBytes,
-                        overwritePolicy = spec.overwritePolicy
+                        overwritePolicy = spec.overwritePolicy,
+                        isCancelled = { copyMoveCancelled }
                     ) { processed, total, current ->
                         val now = System.currentTimeMillis()
                         val elapsedMs = (now - lastTime).coerceAtLeast(1L)
@@ -362,7 +375,11 @@ class ArchiveOperationService : LifecycleService() {
                             bytesPerSec = speed
                         )
                     }
-                    completionMsg = if (spec.move) "Moved ${spec.sources.size} item(s)" else "Copied ${spec.sources.size} item(s)"
+                    completionMsg = when {
+                        !completed -> "Cancelled"
+                        spec.move -> "Moved ${spec.sources.size} item(s)"
+                        else -> "Copied ${spec.sources.size} item(s)"
+                    }
                 }
             }
         } catch (t: Throwable) {

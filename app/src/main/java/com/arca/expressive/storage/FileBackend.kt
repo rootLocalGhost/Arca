@@ -122,6 +122,7 @@ class FileBackend @Inject constructor(
         move: Boolean,
         bufferSize: Int = 128 * 1024,
         overwritePolicy: OverwritePolicy = OverwritePolicy.OVERWRITE,
+        isCancelled: () -> Boolean = { false },
         onProgress: (processed: Long, total: Long, currentName: String) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
         val total = sources.sumOf { computeTotalSize(File(it.path)) }
@@ -129,6 +130,7 @@ class FileBackend @Inject constructor(
         val buf = ByteArray(bufferSize.coerceIn(64 * 1024, 512 * 1024))
 
         for (srcNode in sources) {
+            if (isCancelled()) return@withContext false
             val srcFile = File(srcNode.path)
             var dstFile = File(destDir, srcFile.name)
 
@@ -171,10 +173,11 @@ class FileBackend @Inject constructor(
                 onProgress(done, total, srcFile.name)
                 continue
             }
-            copyRecursive(srcFile, dstFile, buf, overwritePolicy) { delta, name ->
+            copyRecursive(srcFile, dstFile, buf, overwritePolicy, isCancelled) { delta, name ->
                 done += delta
                 onProgress(done, total, name)
             }
+            if (isCancelled()) return@withContext false
             if (move && srcCanon != dstFile.canonicalPath) {
                 srcFile.deleteRecursively()
             }
@@ -198,12 +201,15 @@ class FileBackend @Inject constructor(
         dst: File,
         buf: ByteArray,
         overwritePolicy: OverwritePolicy,
+        isCancelled: () -> Boolean,
         onBytes: (Long, String) -> Unit
     ) {
+        if (isCancelled()) return
         if (src.isDirectory) {
             dst.mkdirs()
             src.listFiles()?.forEach { child ->
-                copyRecursive(child, File(dst, child.name), buf, overwritePolicy, onBytes)
+                if (isCancelled()) return
+                copyRecursive(child, File(dst, child.name), buf, overwritePolicy, isCancelled, onBytes)
             }
         } else {
             var target = dst
@@ -222,7 +228,7 @@ class FileBackend @Inject constructor(
             target.parentFile?.mkdirs()
             src.inputStream().use { input ->
                 target.outputStream().use { output ->
-                    while (true) {
+                    while (!isCancelled()) {
                         val n = input.read(buf)
                         if (n <= 0) break
                         output.write(buf, 0, n)
@@ -236,7 +242,24 @@ class FileBackend @Inject constructor(
     private fun computeTotalSize(file: File): Long {
         if (!file.exists()) return 0L
         if (file.isFile) return file.length()
-        return file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(file)
+        while (stack.isNotEmpty()) {
+            val dir = stack.removeFirst()
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                if (child.isDirectory) {
+                    val isSymlink = runCatching {
+                        java.nio.file.Files.isSymbolicLink(child.toPath())
+                    }.getOrDefault(false)
+                    if (!isSymlink) stack.addLast(child)
+                } else {
+                    total += child.length().coerceAtLeast(0L)
+                }
+            }
+        }
+        return total
     }
 
     private fun readApkVersionLabel(pm: PackageManager, path: String): String? = runCatching {
