@@ -37,13 +37,13 @@ data class AppSettings(
     val confirmAbort: Boolean = true,
     val deleteAfterCompressionDefault: Boolean = false,
 
-    // Appearance (M3 Expressive)
-    val dynamicColor: Boolean = true,
-    val seedColorArgb: Long = 0xFF006A6A,
+    // Appearance (M3 Expressive — Signature Arca Lime by default)
+    val dynamicColor: Boolean = false,
+    val seedColorArgb: Long = 0xFFB8F229L,
     val contrastLevel: ContrastLevel = ContrastLevel.STANDARD,
-    val darkModeOverride: Int = 0, // 0=System, 1=Light, 2=Dark
+    val darkModeOverride: Int = 0, // 0=System, 1=Light, 2=Dark, 3=Black (AMOLED)
     val folderStyle: FolderStyle = FolderStyle.ROUNDED_TONAL,
-    val folderTintArgb: Long = 0xFF006A6A,
+    val folderTintArgb: Long = 0xFFB8F229L,
     val matchThemeFolderColor: Boolean = true,
     val listDensity: ListDensity = ListDensity.COMFORTABLE,
     val showThumbnails: Boolean = true,
@@ -81,7 +81,10 @@ data class AppSettings(
     val searchBarPosition: SearchBarPosition = SearchBarPosition.TOP,
 
     // Bookmarks
-    val pinnedBookmarks: Set<String> = emptySet()
+    val pinnedBookmarks: Set<String> = emptySet(),
+
+    // App Version Tracking (for in-app What's New sheet)
+    val lastSeenVersionCode: Int = 0
 )
 
 @Singleton
@@ -133,99 +136,62 @@ class SettingsRepository @Inject constructor(
         val TWO_TAB_LAYOUT = booleanPreferencesKey("two_tab_layout")
         val SEARCH_BAR_POS = stringPreferencesKey("search_bar_pos")
         val BOOKMARKS = stringSetPreferencesKey("bookmarks")
+        val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
-        AppSettings(
-            homeFolder = prefs[Keys.HOME_FOLDER] ?: Environment.getExternalStorageDirectory().absolutePath,
-            archiveTapBehavior = prefs[Keys.ARCHIVE_TAP]?.let { runCatching { ArchiveTapBehavior.valueOf(it) }.getOrNull() } ?: ArchiveTapBehavior.SHOW_MENU,
-            overwritePolicy = prefs[Keys.OVERWRITE_POLICY]?.let { runCatching { OverwritePolicy.valueOf(it) }.getOrNull() } ?: OverwritePolicy.ASK,
-            backBehavior = prefs[Keys.BACK_BEHAVIOR]?.let { runCatching { BackBehavior.valueOf(it) }.getOrNull() } ?: BackBehavior.UP_DIRECTORY,
-            confirmAbort = prefs[Keys.CONFIRM_ABORT] ?: true,
-            deleteAfterCompressionDefault = prefs[Keys.DELETE_AFTER_COMP] ?: false,
+    private fun decodeSettings(prefs: Preferences): AppSettings = AppSettings(
+        homeFolder = prefs[Keys.HOME_FOLDER] ?: Environment.getExternalStorageDirectory().absolutePath,
+        archiveTapBehavior = prefs[Keys.ARCHIVE_TAP]?.let { runCatching { ArchiveTapBehavior.valueOf(it) }.getOrNull() } ?: ArchiveTapBehavior.SHOW_MENU,
+        overwritePolicy = prefs[Keys.OVERWRITE_POLICY]?.let { runCatching { OverwritePolicy.valueOf(it) }.getOrNull() } ?: OverwritePolicy.ASK,
+        backBehavior = prefs[Keys.BACK_BEHAVIOR]?.let { runCatching { BackBehavior.valueOf(it) }.getOrNull() } ?: BackBehavior.UP_DIRECTORY,
+        confirmAbort = prefs[Keys.CONFIRM_ABORT] ?: true,
+        deleteAfterCompressionDefault = prefs[Keys.DELETE_AFTER_COMP] ?: false,
 
-            dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
-            seedColorArgb = prefs[Keys.SEED_COLOR] ?: 0xFF006A6AL,
-            contrastLevel = prefs[Keys.CONTRAST_LEVEL]?.let { runCatching { ContrastLevel.valueOf(it) }.getOrNull() } ?: ContrastLevel.STANDARD,
-            darkModeOverride = prefs[Keys.DARK_MODE] ?: 0,
-            folderStyle = prefs[Keys.FOLDER_STYLE]?.let { runCatching { FolderStyle.valueOf(it) }.getOrNull() } ?: FolderStyle.ROUNDED_TONAL,
-            folderTintArgb = prefs[Keys.FOLDER_TINT] ?: 0xFF006A6AL,
-            matchThemeFolderColor = prefs[Keys.MATCH_THEME_FOLDER_COLOR] ?: true,
-            listDensity = prefs[Keys.LIST_DENSITY]?.let { runCatching { ListDensity.valueOf(it) }.getOrNull() } ?: ListDensity.COMFORTABLE,
-            showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
-            showApkIcons = prefs[Keys.SHOW_APK_ICONS] ?: true,
+        dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: false,
+        seedColorArgb = prefs[Keys.SEED_COLOR] ?: 0xFFB8F229L,
+        contrastLevel = prefs[Keys.CONTRAST_LEVEL]?.let { runCatching { ContrastLevel.valueOf(it) }.getOrNull() } ?: ContrastLevel.STANDARD,
+        darkModeOverride = prefs[Keys.DARK_MODE] ?: 0,
+        folderStyle = prefs[Keys.FOLDER_STYLE]?.let { runCatching { FolderStyle.valueOf(it) }.getOrNull() } ?: FolderStyle.ROUNDED_TONAL,
+        folderTintArgb = prefs[Keys.FOLDER_TINT] ?: 0xFFB8F229L,
+        matchThemeFolderColor = prefs[Keys.MATCH_THEME_FOLDER_COLOR] ?: true,
+        listDensity = prefs[Keys.LIST_DENSITY]?.let { runCatching { ListDensity.valueOf(it) }.getOrNull() } ?: ListDensity.COMFORTABLE,
+        showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
+        showApkIcons = prefs[Keys.SHOW_APK_ICONS] ?: true,
 
-            defaultSortField = prefs[Keys.SORT_FIELD]?.let { runCatching { SortField.valueOf(it) }.getOrNull() } ?: SortField.NAME,
-            sortAscending = prefs[Keys.SORT_ASC] ?: true,
-            foldersFirst = prefs[Keys.FOLDERS_FIRST] ?: true,
-            showParentRow = prefs[Keys.SHOW_PARENT] ?: false,
-            showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
-            showSizeMeta = prefs[Keys.SHOW_SIZE] ?: true,
-            showDateMeta = prefs[Keys.SHOW_DATE] ?: true,
-            showTimeMeta = prefs[Keys.SHOW_TIME] ?: false,
-            showPermissionsMeta = prefs[Keys.SHOW_PERMS] ?: false,
-            gridLayout = prefs[Keys.GRID_LAYOUT] ?: false,
+        defaultSortField = prefs[Keys.SORT_FIELD]?.let { runCatching { SortField.valueOf(it) }.getOrNull() } ?: SortField.NAME,
+        sortAscending = prefs[Keys.SORT_ASC] ?: true,
+        foldersFirst = prefs[Keys.FOLDERS_FIRST] ?: true,
+        showParentRow = prefs[Keys.SHOW_PARENT] ?: false,
+        showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
+        showSizeMeta = prefs[Keys.SHOW_SIZE] ?: true,
+        showDateMeta = prefs[Keys.SHOW_DATE] ?: true,
+        showTimeMeta = prefs[Keys.SHOW_TIME] ?: false,
+        showPermissionsMeta = prefs[Keys.SHOW_PERMS] ?: false,
+        gridLayout = prefs[Keys.GRID_LAYOUT] ?: false,
 
-            directStreamThresholdMb = prefs[Keys.STREAM_THRESHOLD_MB] ?: 32,
-            default7zLevel = prefs[Keys.DEFAULT_7Z_LEVEL] ?: 5,
-            defaultZipLevel = prefs[Keys.DEFAULT_ZIP_LEVEL] ?: 5,
-            zipFilenameEncoding = prefs[Keys.ZIP_ENCODING] ?: "UTF-8",
-            workerThreads = prefs[Keys.WORKER_THREADS] ?: 4,
-            ioBufferSizeKb = prefs[Keys.IO_BUFFER_KB] ?: 128,
+        directStreamThresholdMb = prefs[Keys.STREAM_THRESHOLD_MB] ?: 32,
+        default7zLevel = prefs[Keys.DEFAULT_7Z_LEVEL] ?: 5,
+        defaultZipLevel = prefs[Keys.DEFAULT_ZIP_LEVEL] ?: 5,
+        zipFilenameEncoding = prefs[Keys.ZIP_ENCODING] ?: "UTF-8",
+        workerThreads = prefs[Keys.WORKER_THREADS] ?: 4,
+        ioBufferSizeKb = prefs[Keys.IO_BUFFER_KB] ?: 128,
 
-            shizukuBridgeEnabled = prefs[Keys.SHIZUKU_ENABLED] ?: true,
-            rootFallbackEnabled = prefs[Keys.ROOT_FALLBACK] ?: false,
-            allowRootTraversal = prefs[Keys.ALLOW_ROOT_TRAVERSAL] ?: false,
-            showFullSystemPaths = prefs[Keys.SHOW_FULL_PATHS] ?: false,
-            bottomNavigationPill = prefs[Keys.BOTTOM_NAV_PILL] ?: true,
-            twoTabLayout = prefs[Keys.TWO_TAB_LAYOUT] ?: false,
-            searchBarPosition = prefs[Keys.SEARCH_BAR_POS]?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() } ?: SearchBarPosition.TOP,
-            pinnedBookmarks = prefs[Keys.BOOKMARKS] ?: emptySet()
-        )
-    }
+        shizukuBridgeEnabled = prefs[Keys.SHIZUKU_ENABLED] ?: true,
+        rootFallbackEnabled = prefs[Keys.ROOT_FALLBACK] ?: false,
+        allowRootTraversal = prefs[Keys.ALLOW_ROOT_TRAVERSAL] ?: false,
+        showFullSystemPaths = prefs[Keys.SHOW_FULL_PATHS] ?: false,
+        bottomNavigationPill = prefs[Keys.BOTTOM_NAV_PILL] ?: true,
+        twoTabLayout = prefs[Keys.TWO_TAB_LAYOUT] ?: false,
+        searchBarPosition = prefs[Keys.SEARCH_BAR_POS]?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() } ?: SearchBarPosition.TOP,
+        pinnedBookmarks = prefs[Keys.BOOKMARKS] ?: emptySet(),
+        lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0
+    )
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs -> decodeSettings(prefs) }
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
         context.dataStore.edit { prefs ->
-            val current = AppSettings(
-                homeFolder = prefs[Keys.HOME_FOLDER] ?: Environment.getExternalStorageDirectory().absolutePath,
-                archiveTapBehavior = prefs[Keys.ARCHIVE_TAP]?.let { runCatching { ArchiveTapBehavior.valueOf(it) }.getOrNull() } ?: ArchiveTapBehavior.SHOW_MENU,
-                overwritePolicy = prefs[Keys.OVERWRITE_POLICY]?.let { runCatching { OverwritePolicy.valueOf(it) }.getOrNull() } ?: OverwritePolicy.ASK,
-                backBehavior = prefs[Keys.BACK_BEHAVIOR]?.let { runCatching { BackBehavior.valueOf(it) }.getOrNull() } ?: BackBehavior.UP_DIRECTORY,
-                confirmAbort = prefs[Keys.CONFIRM_ABORT] ?: true,
-                deleteAfterCompressionDefault = prefs[Keys.DELETE_AFTER_COMP] ?: false,
-                dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
-                seedColorArgb = prefs[Keys.SEED_COLOR] ?: 0xFF006A6AL,
-                contrastLevel = prefs[Keys.CONTRAST_LEVEL]?.let { runCatching { ContrastLevel.valueOf(it) }.getOrNull() } ?: ContrastLevel.STANDARD,
-                darkModeOverride = prefs[Keys.DARK_MODE] ?: 0,
-                folderStyle = prefs[Keys.FOLDER_STYLE]?.let { runCatching { FolderStyle.valueOf(it) }.getOrNull() } ?: FolderStyle.ROUNDED_TONAL,
-                folderTintArgb = prefs[Keys.FOLDER_TINT] ?: 0xFF006A6AL,
-                listDensity = prefs[Keys.LIST_DENSITY]?.let { runCatching { ListDensity.valueOf(it) }.getOrNull() } ?: ListDensity.COMFORTABLE,
-                showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
-                showApkIcons = prefs[Keys.SHOW_APK_ICONS] ?: true,
-                defaultSortField = prefs[Keys.SORT_FIELD]?.let { runCatching { SortField.valueOf(it) }.getOrNull() } ?: SortField.NAME,
-                sortAscending = prefs[Keys.SORT_ASC] ?: true,
-                foldersFirst = prefs[Keys.FOLDERS_FIRST] ?: true,
-                showParentRow = prefs[Keys.SHOW_PARENT] ?: false,
-                showHiddenFiles = prefs[Keys.SHOW_HIDDEN] ?: false,
-                showSizeMeta = prefs[Keys.SHOW_SIZE] ?: true,
-                showDateMeta = prefs[Keys.SHOW_DATE] ?: true,
-                showTimeMeta = prefs[Keys.SHOW_TIME] ?: false,
-                showPermissionsMeta = prefs[Keys.SHOW_PERMS] ?: false,
-                gridLayout = prefs[Keys.GRID_LAYOUT] ?: false,
-                directStreamThresholdMb = prefs[Keys.STREAM_THRESHOLD_MB] ?: 32,
-                default7zLevel = prefs[Keys.DEFAULT_7Z_LEVEL] ?: 5,
-                defaultZipLevel = prefs[Keys.DEFAULT_ZIP_LEVEL] ?: 5,
-                zipFilenameEncoding = prefs[Keys.ZIP_ENCODING] ?: "UTF-8",
-                workerThreads = prefs[Keys.WORKER_THREADS] ?: 4,
-                ioBufferSizeKb = prefs[Keys.IO_BUFFER_KB] ?: 128,
-                shizukuBridgeEnabled = prefs[Keys.SHIZUKU_ENABLED] ?: true,
-                rootFallbackEnabled = prefs[Keys.ROOT_FALLBACK] ?: false,
-                allowRootTraversal = prefs[Keys.ALLOW_ROOT_TRAVERSAL] ?: false,
-                showFullSystemPaths = prefs[Keys.SHOW_FULL_PATHS] ?: false,
-                bottomNavigationPill = prefs[Keys.BOTTOM_NAV_PILL] ?: true,
-                twoTabLayout = prefs[Keys.TWO_TAB_LAYOUT] ?: false,
-                pinnedBookmarks = prefs[Keys.BOOKMARKS] ?: emptySet()
-            )
+            val current = decodeSettings(prefs)
             val updated = transform(current)
             prefs[Keys.HOME_FOLDER] = updated.homeFolder
             prefs[Keys.ARCHIVE_TAP] = updated.archiveTapBehavior.name
@@ -267,6 +233,7 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.TWO_TAB_LAYOUT] = updated.twoTabLayout
             prefs[Keys.SEARCH_BAR_POS] = updated.searchBarPosition.name
             prefs[Keys.BOOKMARKS] = updated.pinnedBookmarks
+            prefs[Keys.LAST_SEEN_VERSION_CODE] = updated.lastSeenVersionCode
         }
     }
 

@@ -1,7 +1,8 @@
 package com.arca.expressive.ui.util
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.pow
@@ -31,11 +32,12 @@ fun formatEta(seconds: Long): String {
     }
 }
 
-private val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-private val dateTimeFormat = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
+private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM dd, yyyy")
+private val dateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM dd, yyyy HH:mm")
 
 fun formatTimestamp(millis: Long, includeTime: Boolean = false): String {
     if (millis <= 0L) return ""
-    val d = Date(millis)
-    return if (includeTime) dateTimeFormat.format(d) else dateFormat.format(d)
+    val zoned = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+    val formatter = (if (includeTime) dateTimeFormatter else dateFormatter).withLocale(Locale.getDefault())
+    return formatter.format(zoned)
 }
