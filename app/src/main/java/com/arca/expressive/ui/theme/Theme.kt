@@ -14,11 +14,11 @@ import androidx.compose.ui.unit.dp
 import com.arca.expressive.data.AppSettings
 
 val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
+    extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable
@@ -26,18 +26,27 @@ fun ArcaTheme(
     settings: AppSettings,
     content: @Composable () -> Unit
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val blackTheme = settings.darkModeOverride == 3
     val darkTheme = when (settings.darkModeOverride) {
         1 -> false
         2 -> true
-        else -> isSystemInDarkTheme()
+        3 -> true
+        else -> systemDark
     }
     val context = LocalContext.current
 
     val rawScheme = when {
         settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (blackTheme) applyBlackSurface(dynamic) else dynamic
         }
-        else -> buildSeedColorScheme(settings.seedColorArgb, darkTheme, settings.contrastLevel)
+        else -> buildSeedColorScheme(
+            seedArgb = settings.seedColorArgb,
+            darkTheme = darkTheme,
+            blackTheme = blackTheme,
+            contrastLevel = settings.contrastLevel
+        )
     }
 
     val colorScheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
