@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="assets/arca-hero.svg" alt="Arca Hero Banner" width="100%" />
+<img src="assets/hero.svg" alt="Arca Hero Banner" width="100%" />
 
 <br />
 
-[![Version](https://img.shields.io/badge/version-1.5.0-1ED760?style=for-the-badge&labelColor=0B2213)](CHANGELOG.md)
-[![Platform](https://img.shields.io/badge/Android-10%20%E2%80%93%2016%20(API%2029%E2%80%9336)-22B55B?style=for-the-badge&labelColor=0B2213)](app/build.gradle.kts)
-[![License](https://img.shields.io/badge/License-PolyForm--Noncommercial--1.0.0-4DFF88?style=for-the-badge&labelColor=0B2213)](LICENSE)
-[![CI](https://img.shields.io/github/actions/workflow/status/arca-app/arca/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0B2213&color=1ED760)](.github/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-1.5.0-B8F229?style=for-the-badge&labelColor=0D110A)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/Android-10%20%E2%80%93%2016%20(API%2029%E2%80%9336)-C3FF38?style=for-the-badge&labelColor=0D110A)](app/build.gradle.kts)
+[![License](https://img.shields.io/badge/License-PolyForm--Noncommercial--1.0.0-E9F9C6?style=for-the-badge&labelColor=0D110A)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/arca-app/arca/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=0D110A&color=C3FF38)](.github/workflows/ci.yml)
 
 **Arca** is a high-performance, offline-first archive engine and file manager for Android, built with **Jetpack Compose Material 3 Expressive** and a **Rust JNI native core** (`archive_core`).
 
@@ -35,6 +35,7 @@
 - **APK & Split-APK Inspector + Installer**: Inspect package metadata, signatures, and split APKs, and install `.apk`, `.apks`, `.apkm`, and `.xapk` bundles via `PackageInstaller`.
 - **Cryptographic Hashing & Storage Analyzer**: Compute **MD5**, **SHA-1**, **SHA-256**, **SHA-512**, **BLAKE3**, and **CRC32** checksums, analyze directory space by category, and detect duplicate files by BLAKE3 hash.
 - **Built-in Code & Text Viewer/Editor**: Inspect and edit configuration, script, and source files directly on-device.
+- **In-App Changelog & What's New**: Root `CHANGELOG.md` is bundled at build time and viewable in **Settings → What's New & Changelog**, with a one-time summary sheet after updates.
 - **16 KB Page-Size Ready**: Compiled with `-Wl,-z,max-page-size=16384` and `useLegacyPackaging = false` for modern Android devices (`arm64-v8a` and `x86_64`).
 
 ---
@@ -58,7 +59,7 @@ Arca uses `MaterialExpressiveTheme` with `MotionScheme.expressive()` and custom 
 
 | Layer | Technologies |
 | --- | --- |
-| **UI & App** | Kotlin `2.3.20`, Jetpack Compose (BOM `2025.05.00`), Material 3 Expressive (`1.5.0`), Material 3 Adaptive, Hilt (`2.60.1`), DataStore Preferences, Coil 3 (`3.1.0`) |
+| **UI & App** | Kotlin `2.3.20`, Jetpack Compose (BOM `2025.05.00`), Material 3 Expressive (`1.5.0`), Material 3 Adaptive, Hilt (`2.61`), DataStore Preferences, Coil 3 (`3.1.0`) |
 | **Privileged I/O** | Shizuku API/Provider (`13.1.5`), DocumentFile / SAF, `FileProvider`, `PackageInstaller` |
 | **Native Core** | Rust `edition = "2024"` (`rust-version = "1.93"`), `jni`, `zip`, `sevenz-rust2`, `tar`, `zstd`, `liblzma`, `bzip2`, `flate2`, `unrar`, `blake3`, `sha2`, `sha1`, `md-5`, `crc32fast`, `rayon`, `memmap2` |
 | **Build & Toolchain** | AGP `9.5.3`, Java `21`, Android NDK `28.0.13004108`, `cargo-ndk` |
@@ -110,6 +111,38 @@ cargo test --manifest-path rust-core/Cargo.toml
 ```
 
 See [docs/BUILD_AND_RELEASE.md](docs/BUILD_AND_RELEASE.md) for release signing, reproducible builds, and Orion Store packaging.
+
+### Versioning & Releasing
+
+Arca uses a single source of truth in [`version.properties`](version.properties):
+
+1. Update `VERSION_MAJOR`, `VERSION_MINOR`, and `VERSION_PATCH` in `version.properties`.
+2. Add the matching `## [X.Y.Z] - YYYY-MM-DD` section at the top of [`CHANGELOG.md`](CHANGELOG.md).
+3. Run `./gradlew verifyVersionSync` to confirm everything matches.
+
+`versionCode` is derived automatically as `MAJOR * 10000 + MINOR * 100 + PATCH` (for example, `1.5.0` → `10500`), so Android and Orion Store upgrades can never fail due to a forgotten `versionCode` bump. The release workflow also blocks any tag push where the git tag, `version.properties`, and `CHANGELOG.md` do not match.
+
+---
+
+## Project History
+
+Arca started as a modern, offline-first replacement for traditional Android archive managers like ZArchiver—combining a Material 3 Expressive Jetpack Compose interface with a fast, memory-safe Rust JNI engine.
+
+- **v1.0.0 (2026-12-07)** — Initial public release featuring the Rust `archive_core` engine (ZIP, 7z, RAR v4/v5, TAR, GZIP, BZIP2, XZ, ZSTD, ISO), zero-copy file descriptor bridge, Shizuku/SAF/Root backends, APK/split-APK inspector & installer, cryptographic hasher, storage analyzer, and built-in code editor.
+- **v1.5.0 (2026-12-11)** — Added zoomable image viewer, integrated storage cleaner with `MaterialShapes` badges, Quick Jump navigation hub, file-type/fuzzy/recursive search, **Open With...** chooser, overwrite conflict & delete confirmation dialogs, SettingsHubScreen overhaul, and major security/concurrency hardening (ZipSlip/symlink guards, POSIX shell escaping, atomic pane updates).
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the complete release history.
+
+---
+
+## Feedback & Reporting Issues
+
+Found a bug, performance bottleneck, or have a feature idea? Your feedback helps make Arca better!
+
+- **Bug Reports**: Open an issue using the [Bug Report template](https://github.com/arca-app/arca/issues/new?template=bug_report.yml). Please include your Android version, device model, Arca version (visible in **Settings**), storage backend (`POSIX` / `SAF` / `Shizuku` / `Root`), and steps to reproduce.
+- **Feature Requests**: Submit an idea via the [Feature Request template](https://github.com/arca-app/arca/issues/new?template=feature_request.yml).
+- **Security Vulnerabilities**: Please do **not** open a public issue. Follow the responsible disclosure guidance in [`SECURITY.md`](SECURITY.md).
+- **Pull Requests**: Check [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) before opening a PR.
 
 ---
 
