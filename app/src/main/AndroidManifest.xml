@@ -20,7 +20,7 @@
 
     <application
         android:name=".ZApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@drawable/ic_app_logo"
@@ -65,12 +65,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service for long-running archive & file operations -->
+        <!-- Bound service for long-running archive & file operations -->
         <service
             android:name=".service.ArchiveOperationService"
             android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:exported="false" />
 
         <!-- Shizuku Binder Provider -->
         <provider

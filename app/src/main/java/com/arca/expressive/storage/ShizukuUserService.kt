@@ -86,8 +86,13 @@ class ShizukuUserService : IShizukuFileService.Stub() {
     override fun runShellCommand(command: String): Int {
         // Restrict shell bridge strictly to PackageInstaller pm commands
         val trimmed = command.trimStart()
-        val allowed = trimmed.startsWith("pm install ") || trimmed.startsWith("SID=$(pm install-create ")
-        if (!allowed || '\u0000' in command) return -1
+        val isSingleInstall = trimmed.startsWith("pm install ") &&
+            !trimmed.contains(';') && !trimmed.contains('|') &&
+            !trimmed.contains('`') && !trimmed.contains('\n') && !trimmed.contains("$(")
+        val isSplitInstall = trimmed.startsWith("SID=$(pm install-create ") &&
+            !trimmed.contains('\n') && !trimmed.contains('`') &&
+            trimmed.endsWith("pm install-commit \$SID")
+        if ((!isSingleInstall && !isSplitInstall) || '\u0000' in command) return -1
         return runCatching {
             val proc = ProcessBuilder("sh", "-c", trimmed).start()
             proc.waitFor()
