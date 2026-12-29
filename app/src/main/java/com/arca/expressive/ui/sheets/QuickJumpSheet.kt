@@ -19,7 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.BookmarkRemove
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
@@ -39,6 +41,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -62,13 +65,17 @@ fun QuickJumpSheet(
     currentPath: String,
     recentPaths: List<String>,
     bookmarks: Set<String>,
+    trashCount: Int = 0,
     shizukuReady: Boolean,
     onSelectPath: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
+    onClearRecentPaths: () -> Unit = {},
+    onOpenTrash: () -> Unit = {},
     onOpenAnalyzer: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isCurrentBookmarked = currentPath in bookmarks
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val root = Environment.getExternalStorageDirectory().absolutePath
 
@@ -79,10 +86,15 @@ fun QuickJumpSheet(
         add(SmartShortcut("Documents", "$root/Documents", Icons.Rounded.Description))
         add(SmartShortcut("Music", "$root/Music", Icons.Rounded.MusicNote))
         add(SmartShortcut("Movies", "$root/Movies", Icons.Rounded.Movie))
-        if (shizukuReady) {
-            add(SmartShortcut("Android/data", "$root/Android/data", Icons.Rounded.Security))
-        }
-    }.filter { File(it.path).exists() || it.label == "Android/data" }
+        add(SmartShortcut("Android/data", "$root/Android/data", Icons.Rounded.Security))
+        add(SmartShortcut("Android/media", "$root/Android/media", Icons.Rounded.Security))
+        add(SmartShortcut("Root (/)", "/", Icons.Rounded.Security))
+    }.filter {
+        File(it.path).exists() ||
+            it.label == "Android/data" ||
+            it.label == "Android/media" ||
+            it.label == "Root (/)"
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -115,15 +127,86 @@ fun QuickJumpSheet(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Quick Jump",
+                        text = "Super",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Instant folders, recent history, bookmarks & tools",
+                        text = "Bookmarks, Recycle Bin, Cleaner, folders & settings",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // Quick Action Row: Bookmark current folder + Trash / Recycle Bin
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    onClick = { onToggleBookmark(currentPath) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isCurrentBookmarked) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = null,
+                            tint = if (isCurrentBookmarked) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Text(
+                            text = if (isCurrentBookmarked) "Bookmarked" else "Bookmark\nFolder",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isCurrentBookmarked) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = {
+                        onDismiss()
+                        onOpenTrash()
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = if (trashCount > 0) "Trash\n($trashCount)" else "Recycle\nBin",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
                 }
             }
 
@@ -231,7 +314,16 @@ fun QuickJumpSheet(
             // Recent History
             val recentsFiltered = recentPaths.filter { it != currentPath }.take(6)
             if (recentsFiltered.isNotEmpty()) {
-                Text("Recent Locations", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Recent Locations", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onClearRecentPaths) {
+                        Text("Clear")
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                     recentsFiltered.forEachIndexed { idx, path ->
                         SegmentedListItem(

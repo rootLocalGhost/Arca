@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -409,65 +410,13 @@ fun ExpressiveSelectionToolbar(
             onClick = onCopy,
             modifier = Modifier.align(Alignment.CenterVertically)
         ) {
-            BadgedBox(
-                badge = {
-                    val badgeCount = if (clipboard?.mode == ClipboardMode.COPY) clipboard.items.size else selectedCount
-                    if (badgeCount > 0) {
-                        Badge(
-                            containerColor = if (clipboard?.mode == ClipboardMode.COPY) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            contentColor = if (clipboard?.mode == ClipboardMode.COPY) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            }
-                        ) {
-                            Text(
-                                text = if (badgeCount > 99) "99+" else "$badgeCount",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy $selectedCount item(s)")
-            }
+            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy $selectedCount item(s)")
         }
         IconButton(
             onClick = onMove,
             modifier = Modifier.align(Alignment.CenterVertically)
         ) {
-            BadgedBox(
-                badge = {
-                    val badgeCount = if (clipboard?.mode == ClipboardMode.MOVE) clipboard.items.size else selectedCount
-                    if (badgeCount > 0) {
-                        Badge(
-                            containerColor = if (clipboard?.mode == ClipboardMode.MOVE) {
-                                MaterialTheme.colorScheme.tertiary
-                            } else {
-                                MaterialTheme.colorScheme.secondary
-                            },
-                            contentColor = if (clipboard?.mode == ClipboardMode.MOVE) {
-                                MaterialTheme.colorScheme.onTertiary
-                            } else {
-                                MaterialTheme.colorScheme.onSecondary
-                            }
-                        ) {
-                            Text(
-                                text = if (badgeCount > 99) "99+" else "$badgeCount",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            ) {
-                Icon(Icons.Rounded.ContentCut, contentDescription = "Cut $selectedCount item(s)")
-            }
+            Icon(Icons.Rounded.ContentCut, contentDescription = "Cut $selectedCount item(s)")
         }
         IconButton(
             onClick = onCompress,
@@ -588,26 +537,25 @@ fun FloatingPastePill(
     }
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = CircleShape,
         color = containerColor,
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 6.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Surface(
                 onClick = onPaste,
-                shape = RoundedCornerShape(18.dp),
+                shape = CircleShape,
                 color = containerColor
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Box(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     BadgedBox(
                         badge = {
@@ -624,24 +572,12 @@ fun FloatingPastePill(
                         }
                     ) {
                         Icon(
-                            imageVector = if (isMove) Icons.Rounded.ContentCut else Icons.Rounded.ContentCopy,
-                            contentDescription = if (isMove) "Move $count item(s)" else "Copy $count item(s)",
+                            imageVector = if (isMove) Icons.Rounded.ContentCut else Icons.Rounded.ContentPaste,
+                            contentDescription = if (isMove) "Paste $count moved item(s)" else "Paste $count copied item(s)",
                             tint = contentColor,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                    Text(
-                        text = if (isMove) "Paste Here" else "Paste",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ContentPaste,
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
             IconButton(
@@ -834,39 +770,40 @@ fun BottomExpressivePill(
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up directory")
                     }
                     Surface(
                         onClick = onOpenQuickJump,
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.size(40.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Bolt,
-                                contentDescription = "Quick Jump",
+                                contentDescription = "Super",
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Quick Jump",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
-                    IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Rounded.Search, contentDescription = "Search")
+                    Surface(
+                        onClick = onOpenSearch,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                     if (!isInArchive) {
                         Box {
@@ -1233,7 +1170,20 @@ fun ArcaDynamicCapsule(
                         )
                     }
             ) {
-                Column(modifier = Modifier.width(IntrinsicSize.Max)) {
+                Box(modifier = Modifier.width(IntrinsicSize.Max)) {
+                    // Full-capsule depleting fill indicator behind the message
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(26.dp))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(progress.value)
+                                .background(contentColor.copy(alpha = 0.14f))
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1254,14 +1204,6 @@ fun ArcaDynamicCapsule(
                             color = contentColor,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress.value)
-                                .height(2.5.dp)
-                                .background(contentColor.copy(alpha = 0.35f))
                         )
                     }
                 }

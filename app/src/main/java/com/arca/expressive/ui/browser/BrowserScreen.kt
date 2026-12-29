@@ -3,12 +3,17 @@ package com.arca.expressive.ui.browser
 import android.content.ClipDescription
 import android.os.Environment
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -68,6 +74,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -171,94 +178,53 @@ fun BrowserScreen(
     }
 
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0),
         topBar = {
+            val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
+            val isAtInternalRoot = !activePane.isInArchive &&
+                (activePane.currentPath == primaryRoot ||
+                    activePane.currentPath == "/storage/emulated/0" ||
+                    activePane.currentPath == "/storage/emulated/sdcard")
             Column(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
-                MediumFlexibleTopAppBar(
+                TopAppBar(
                     title = {
-                        if (!settings.bottomNavigationPill && searchActive) {
-                            InlineTopBarSearchField(
-                                query = activePane.searchQuery,
-                                matchCount = activePane.items.size,
-                                onQueryChange = { viewModel.updateSearchQuery(it, activePaneIdx) },
-                                onClose = {
-                                    searchActive = false
-                                    viewModel.clearSearch(activePaneIdx)
-                                }
-                            )
+                        val titleText = if (activePane.isInArchive) {
+                            File(activePane.archiveContext?.archivePath.orEmpty()).name
+                        } else if (isAtInternalRoot) {
+                            "Internal Storage"
                         } else {
-                            val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
-                            val titleText = if (activePane.isInArchive) {
-                                File(activePane.archiveContext?.archivePath.orEmpty()).name
-                            } else {
-                                val cur = activePane.currentPath
-                                if (cur == primaryRoot || cur == "/storage/emulated/0" || cur == "/storage/emulated/sdcard") {
-                                    "Internal Storage"
-                                } else {
-                                    File(cur).name.ifEmpty { "Internal Storage" }
-                                }
-                            }
-                            Text(
-                                text = titleText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            File(activePane.currentPath).name.ifEmpty { "Internal Storage" }
                         }
+                        Text(
+                            text = titleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold
+                        )
                     },
-                    subtitle = if ((activePane.isInArchive || settings.twoTabLayout) && !(!settings.bottomNavigationPill && searchActive)) {
-                        {
-                            Text(
-                                text = if (activePane.isInArchive) {
-                                    "Archive • ${activePane.archiveContext?.format ?: ""}"
-                                } else {
-                                    "Dual Pane • Active Tab ${activePaneIdx + 1}"
-                                },
-                                maxLines = 1
-                            )
-                        }
-                    } else null,
                     navigationIcon = {
-                        val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
-                        val showBack = activePane.isInArchive ||
-                            (activePane.currentPath != primaryRoot && activePane.currentPath != "/storage/emulated/0" && activePane.currentPath != "/storage/emulated/sdcard" && activePane.currentPath != "/") ||
-                            (settings.allowRootTraversal)
-                        if (showBack) {
+                        if (!isAtInternalRoot) {
                             IconButton(onClick = { viewModel.navigateUp(activePaneIdx) }) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                             }
                         }
                     },
                     actions = {
-                        if (!settings.bottomNavigationPill && !searchActive) {
-                            IconButton(onClick = { searchActive = true }) {
-                                Icon(Icons.Rounded.Search, contentDescription = "Search")
-                            }
-                        }
-                        IconButton(onClick = { viewModel.rescanStorage(activePaneIdx) }) {
-                            Icon(Icons.Rounded.Sync, contentDescription = "Refresh & Rescan Storage")
-                        }
-                        IconButton(onClick = { viewModel.toggleBookmark(activePane.currentPath) }) {
-                            val bookmarked = activePane.currentPath in settings.pinnedBookmarks
-                            Icon(
-                                imageVector = if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                contentDescription = "Bookmark folder"
+                        if (isAtInternalRoot) {
+                            Text(
+                                text = "Arca",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 16.dp)
                             )
-                        }
-                        IconButton(onClick = { viewModel.openStorageAnalyzer(activePaneIdx) }) {
-                            Icon(Icons.Rounded.Analytics, contentDescription = "Storage Analyzer")
-                        }
-                        IconButton(onClick = { viewModel.navigateToRoute(AppRoute.SETTINGS) }) {
-                            Icon(Icons.Rounded.Settings, contentDescription = "Settings")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    scrollBehavior = scrollBehavior
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )
                 )
 
                 InteractiveBreadcrumbBar(
@@ -545,72 +511,80 @@ fun BrowserScreen(
                     }
                 }
 
-                AnimatedVisibility(
-                    visible = activePane.hasSelection,
-                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                        slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
-                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                        slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 }
-                ) {
-                    ExpressiveSelectionToolbar(
-                        selectedCount = activePane.selectedIds.size,
-                        isInArchive = activePane.isInArchive,
-                        clipboard = clipboard,
-                        onCopy = { viewModel.setClipboard(ClipboardMode.COPY, activePaneIdx) },
-                        onMove = { viewModel.setClipboard(ClipboardMode.MOVE, activePaneIdx) },
-                        onCompress = { viewModel.openCreateArchiveSheet(activePaneIdx) },
-                        onDelete = { viewModel.deleteSelected(activePaneIdx) },
-                        onBatchRename = { viewModel.openBatchRenameSheet(activePaneIdx) },
-                        onSelectAll = { viewModel.selectAll(activePaneIdx) },
-                        onInvertSelection = { viewModel.invertSelection(activePaneIdx) },
-                        onComputeHash = {
-                            activePane.selectedNodes.firstOrNull()?.let { viewModel.openFileInfoSheet(it) }
-                        },
-                        onNewFolder = {
-                            newItemName = ""
-                            newItemDialogType = "FOLDER"
-                        },
-                        onNewFile = {
-                            newItemName = ""
-                            newItemDialogType = "FILE"
-                        },
-                        onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
-                        onClearSelection = { viewModel.clearSelection(activePaneIdx) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                val barMode = when {
+                    activePane.hasSelection -> 1
+                    settings.bottomNavigationPill -> 0
+                    else -> -1
                 }
-
-                AnimatedVisibility(
-                    visible = !activePane.hasSelection && settings.bottomNavigationPill,
-                    enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                        slideInVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 },
-                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                        slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec()) { it / 2 }
-                ) {
-                    BottomExpressivePill(
-                        isInArchive = activePane.isInArchive,
-                        searchActive = searchActive,
-                        searchQuery = activePane.searchQuery,
-                        matchCount = activePane.items.size,
-                        onNavigateUp = { viewModel.navigateUp(activePaneIdx) },
-                        onOpenQuickJump = { viewModel.openQuickJump() },
-                        onOpenSearch = { searchActive = true },
-                        onSearchQueryChange = { viewModel.updateSearchQuery(it, activePaneIdx) },
-                        onCloseSearch = {
-                            searchActive = false
-                            viewModel.clearSearch(activePaneIdx)
-                        },
-                        onNewFolder = {
-                            newItemName = ""
-                            newItemDialogType = "FOLDER"
-                        },
-                        onNewFile = {
-                            newItemName = ""
-                            newItemDialogType = "FILE"
-                        },
-                        onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                    )
+                val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                val fastSpatial = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+                AnimatedContent(
+                    targetState = barMode,
+                    transitionSpec = {
+                        (fadeIn(fastEffects) +
+                            scaleIn(initialScale = 0.92f, animationSpec = fastSpatial))
+                            .togetherWith(
+                                fadeOut(fastEffects) +
+                                    scaleOut(targetScale = 0.92f, animationSpec = fastSpatial)
+                            )
+                            .using(SizeTransform(clip = false))
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "bottom_bar_switch"
+                ) { mode ->
+                    when (mode) {
+                        1 -> ExpressiveSelectionToolbar(
+                            selectedCount = activePane.selectedIds.size,
+                            isInArchive = activePane.isInArchive,
+                            clipboard = clipboard,
+                            onCopy = { viewModel.setClipboard(ClipboardMode.COPY, activePaneIdx) },
+                            onMove = { viewModel.setClipboard(ClipboardMode.MOVE, activePaneIdx) },
+                            onCompress = { viewModel.openCreateArchiveSheet(activePaneIdx) },
+                            onDelete = { viewModel.deleteSelected(activePaneIdx) },
+                            onBatchRename = { viewModel.openBatchRenameSheet(activePaneIdx) },
+                            onSelectAll = { viewModel.selectAll(activePaneIdx) },
+                            onInvertSelection = { viewModel.invertSelection(activePaneIdx) },
+                            onComputeHash = {
+                                activePane.selectedNodes.firstOrNull()?.let { viewModel.openFileInfoSheet(it) }
+                            },
+                            onNewFolder = {
+                                newItemName = ""
+                                newItemDialogType = "FOLDER"
+                            },
+                            onNewFile = {
+                                newItemName = ""
+                                newItemDialogType = "FILE"
+                            },
+                            onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
+                            onClearSelection = { viewModel.clearSelection(activePaneIdx) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                        0 -> BottomExpressivePill(
+                            isInArchive = activePane.isInArchive,
+                            searchActive = searchActive,
+                            searchQuery = activePane.searchQuery,
+                            matchCount = activePane.items.size,
+                            onNavigateUp = { viewModel.navigateUp(activePaneIdx) },
+                            onOpenQuickJump = { viewModel.openQuickJump() },
+                            onOpenSearch = { searchActive = true },
+                            onSearchQueryChange = { viewModel.updateSearchQuery(it, activePaneIdx) },
+                            onCloseSearch = {
+                                searchActive = false
+                                viewModel.clearSearch(activePaneIdx)
+                            },
+                            onNewFolder = {
+                                newItemName = ""
+                                newItemDialogType = "FOLDER"
+                            },
+                            onNewFile = {
+                                newItemName = ""
+                                newItemDialogType = "FILE"
+                            },
+                            onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                        else -> Spacer(Modifier.height(0.dp))
+                    }
                 }
             }
         }
@@ -841,7 +815,11 @@ private fun FilePaneContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(pane.items, key = { it.id }) { node ->
+                            items(
+                                items = pane.items,
+                                key = { it.id },
+                                contentType = { if (it.isDirectory) 0 else 1 }
+                            ) { node ->
                                 val dragProvider: (() -> String?)? = if (dragEnabled) {
                                     {
                                         val nodesToDrag = if (node.id in pane.selectedIds) {
