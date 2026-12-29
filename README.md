@@ -19,7 +19,7 @@
 
 <div align="center">
   <img src="assets/screenshots/main_screen.png" alt="Arca Main Browser" width="18%" />
-  <img src="assets/screenshots/actions.png" alt="File Actions Sheet" width="18%" />
+  <img src="assets/screenshots/folder_actions.png" alt="File Actions Sheet" width="18%" />
   <img src="assets/screenshots/zip_actions.png" alt="Archive Actions Sheet" width="18%" />
   <img src="assets/screenshots/data_folder.png" alt="Android/data via Shizuku" width="18%" />
   <img src="assets/screenshots/root_folder.png" alt="Root Traversal" width="18%" />
