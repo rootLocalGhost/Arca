@@ -5,6 +5,22 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-29
+
+### Added
+- **Recycle Bin / Trash**: Soft-delete POSIX files and folders into `.arca_trash/` with a `trash_index.json` manifest, symlink-safe sizing, **Restore** (with auto-rename on conflict), **Delete Forever**, and **Empty Trash** (`TrashManager`, `TrashScreen`).
+- **Built-in Viewers & Players**: Zero-dependency offline viewers for **PDF** (`PdfRenderer` with pinch-to-zoom & page counter), **DOCX** (`ZipFile` + `XmlPullParser` with selectable text), **HTML** (sandboxed offline `WebView` with JS & network disabled + View Source), **Audio** (`MediaPlayer` with seek & ±10s controls), and **Video** (`VideoView` with `MediaController`).
+- **Super Menu Expansion**: Renamed Quick Jump to **Super** with **Bookmark Folder** toggle, **Recycle Bin** shortcut (with item count), **Android/data**, **Android/media**, **Root (/)**, and a **Clear** button for Recent Locations.
+
+### Changed
+- **Compact Permanent Top Bar**: Switched browser header to a permanent single-row `TopAppBar` with right-side **Arca** branding shown exclusively at the Internal Storage root, and hid the back arrow at root.
+- **Immersive Status Bar**: Hidden the Android status bar via `WindowInsetsControllerCompat` (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) and matched cold-start `windowBackground` in `themes.xml` (`#F7F9F4` light / `#0D110A` dark).
+- **Circular Bottom Pill & Notification Fill**: Styled **Super** and **Search** as circular `40.dp` buttons matching **+**, removed `"Paste"` text from `FloatingPastePill`, removed duplicate Copy/Cut count badges from `ExpressiveSelectionToolbar`, and replaced the capsule bottom bar with a smooth full-capsule background fill indicator.
+
+### Fixed
+- **Bottom Bar Jump**: Replaced stacked `AnimatedVisibility` blocks with a single `AnimatedContent` (with hoisted M3 Expressive `motionScheme` specs) so switching between the bottom pill and selection toolbar happens smoothly in place.
+- **Grid Recycling Performance**: Added `contentType` to `LazyVerticalGrid` items in `BrowserScreen` matching `LazyColumn`.
+
 ## [2.0.0] - 2026-12-28
 
 ### Added
