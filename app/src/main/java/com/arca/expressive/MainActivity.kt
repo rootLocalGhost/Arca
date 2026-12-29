@@ -40,6 +40,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arca.expressive.storage.BackendKind
@@ -63,10 +66,16 @@ import com.arca.expressive.ui.sheets.PasswordPromptDialog
 import com.arca.expressive.ui.sheets.QuickJumpSheet
 import com.arca.expressive.ui.sheets.StorageSwitcherSheet
 import com.arca.expressive.ui.screens.ArcaSplashScreen
+import com.arca.expressive.ui.screens.TrashScreen
 import com.arca.expressive.ui.theme.ArcaTheme
+import com.arca.expressive.ui.viewers.AudioPlayerScreen
 import com.arca.expressive.ui.viewers.CodeEditorScreen
+import com.arca.expressive.ui.viewers.DocxViewerScreen
+import com.arca.expressive.ui.viewers.HtmlViewerScreen
 import com.arca.expressive.ui.viewers.ImageViewerScreen
+import com.arca.expressive.ui.viewers.PdfViewerScreen
 import com.arca.expressive.ui.viewers.StorageAnalyzerScreen
+import com.arca.expressive.ui.viewers.VideoPlayerScreen
 import com.arca.expressive.ui.viewmodel.BrowserViewModel
 import com.arca.expressive.ui.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -98,6 +107,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        hideSystemStatusBar()
         checkStoragePermission()
         handleIncomingIntent(intent)
 
@@ -138,11 +148,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        hideSystemStatusBar()
         checkStoragePermission()
         browserViewModel.refreshShizuku()
         if (hasStoragePermission) {
             browserViewModel.silentRefreshAllPanes()
         }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemStatusBar()
+    }
+
+    private fun hideSystemStatusBar() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.statusBars())
     }
 
     private fun checkStoragePermission() {
@@ -304,6 +327,72 @@ private fun MainAppHost(
                 onShare = { browserViewModel.shareNode(it) },
                 onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
             )
+        }
+        AppRoute.TRASH -> {
+            val trashItems by browserViewModel.trashItems.collectAsStateWithLifecycle()
+            TrashScreen(
+                items = trashItems,
+                onRestore = { browserViewModel.restoreTrashItem(it) },
+                onDeleteForever = { browserViewModel.deleteTrashForever(it) },
+                onEmptyTrash = { browserViewModel.emptyTrash() },
+                onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+            )
+        }
+        AppRoute.PDF_VIEWER -> {
+            val node by browserViewModel.activeViewerNode.collectAsStateWithLifecycle()
+            node?.let {
+                PdfViewerScreen(
+                    node = it,
+                    onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
+                    onShare = { n -> browserViewModel.shareNode(n) },
+                    onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+                )
+            } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
+        }
+        AppRoute.DOCX_VIEWER -> {
+            val node by browserViewModel.activeViewerNode.collectAsStateWithLifecycle()
+            node?.let {
+                DocxViewerScreen(
+                    node = it,
+                    onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
+                    onShare = { n -> browserViewModel.shareNode(n) },
+                    onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+                )
+            } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
+        }
+        AppRoute.HTML_VIEWER -> {
+            val node by browserViewModel.activeViewerNode.collectAsStateWithLifecycle()
+            node?.let {
+                HtmlViewerScreen(
+                    node = it,
+                    onViewSource = { n -> browserViewModel.openCodeEditor(n) },
+                    onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
+                    onShare = { n -> browserViewModel.shareNode(n) },
+                    onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+                )
+            } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
+        }
+        AppRoute.AUDIO_PLAYER -> {
+            val node by browserViewModel.activeViewerNode.collectAsStateWithLifecycle()
+            node?.let {
+                AudioPlayerScreen(
+                    node = it,
+                    onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
+                    onShare = { n -> browserViewModel.shareNode(n) },
+                    onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+                )
+            } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
+        }
+        AppRoute.VIDEO_PLAYER -> {
+            val node by browserViewModel.activeViewerNode.collectAsStateWithLifecycle()
+            node?.let {
+                VideoPlayerScreen(
+                    node = it,
+                    onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
+                    onShare = { n -> browserViewModel.shareNode(n) },
+                    onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+                )
+            } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
         }
     }
 
@@ -527,15 +616,19 @@ private fun MainAppHost(
         }
         ActiveSheet.QuickJump -> {
             val recentPaths by browserViewModel.recentPaths.collectAsStateWithLifecycle()
+            val trashItems by browserViewModel.trashItems.collectAsStateWithLifecycle()
             val curPath = panes.getOrNull(activePaneIdx)?.currentPath
                 ?: Environment.getExternalStorageDirectory().absolutePath
             QuickJumpSheet(
                 currentPath = curPath,
                 recentPaths = recentPaths,
                 bookmarks = settings.pinnedBookmarks,
+                trashCount = trashItems.size,
                 shizukuReady = shizukuStatus.isReady,
                 onSelectPath = { path -> browserViewModel.navigateToPath(path) },
                 onToggleBookmark = { path -> browserViewModel.toggleBookmark(path) },
+                onClearRecentPaths = { browserViewModel.clearRecentPaths() },
+                onOpenTrash = { browserViewModel.openTrash() },
                 onOpenAnalyzer = { browserViewModel.openStorageAnalyzer(activePaneIdx) },
                 onOpenSettings = { browserViewModel.navigateToRoute(AppRoute.SETTINGS) },
                 onDismiss = { browserViewModel.dismissSheet() }
@@ -641,13 +734,22 @@ private fun MainAppHost(
             } else {
                 "${s.nodes.size} items (${com.arca.expressive.ui.util.formatBytes(totalBytes)})"
             }
+            val canTrash = !s.isInArchive && s.nodes.all { it.backend == BackendKind.POSIX }
             com.arca.expressive.ui.browser.ArcaCustomWarningDialog(
-                title = if (s.isInArchive) "Remove from Archive?" else "Delete Permanently?",
-                message = "Are you sure you want to delete $label? This cannot be undone.",
-                confirmLabel = "Delete",
+                title = when {
+                    s.isInArchive -> "Remove from Archive?"
+                    canTrash -> "Move to Recycle Bin?"
+                    else -> "Delete Permanently?"
+                },
+                message = if (canTrash) {
+                    "Move $label to the Recycle Bin? You can restore it anytime from Super → Recycle Bin."
+                } else {
+                    "Are you sure you want to delete $label? This cannot be undone."
+                },
+                confirmLabel = if (canTrash) "Move to Trash" else "Delete",
                 dismissLabel = "Cancel",
                 isDestructive = true,
-                onConfirm = { browserViewModel.confirmDelete(s.nodes, activePaneIdx) },
+                onConfirm = { browserViewModel.confirmDelete(s.nodes, activePaneIdx, permanent = !canTrash) },
                 onDismiss = { browserViewModel.dismissSheet() }
             )
         }

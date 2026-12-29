@@ -30,6 +30,8 @@ import com.arca.expressive.storage.BackendKind
 import com.arca.expressive.storage.StorageLocation
 import com.arca.expressive.storage.StorageNode
 import com.arca.expressive.storage.StorageRepository
+import com.arca.expressive.storage.TrashEntry
+import com.arca.expressive.storage.TrashManager
 import com.arca.expressive.ui.model.ActiveSheet
 import com.arca.expressive.ui.model.AppRoute
 import com.arca.expressive.ui.model.BreadcrumbSegment
@@ -67,7 +69,8 @@ class BrowserViewModel @Inject constructor(
     private val storageRepository: StorageRepository,
     private val settingsRepository: SettingsRepository,
     private val nativeEngine: NativeArchiveEngine,
-    private val apkInstallerManager: ApkInstallerManager
+    private val apkInstallerManager: ApkInstallerManager,
+    private val trashManager: TrashManager
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
@@ -179,6 +182,59 @@ class BrowserViewModel @Inject constructor(
     private val _recentPaths = MutableStateFlow<List<String>>(emptyList())
     val recentPaths: StateFlow<List<String>> = _recentPaths.asStateFlow()
 
+    // Trash / Recycle Bin & Built-in Viewer Node
+    private val _trashItems = MutableStateFlow<List<TrashEntry>>(emptyList())
+    val trashItems: StateFlow<List<TrashEntry>> = _trashItems.asStateFlow()
+    private val _activeViewerNode = MutableStateFlow<StorageNode?>(null)
+    val activeViewerNode: StateFlow<StorageNode?> = _activeViewerNode.asStateFlow()
+
+    fun clearRecentPaths() {
+        _recentPaths.value = emptyList()
+        showStatusPill("Cleared recent locations", StatusPillIcon.CHECK)
+    }
+
+    fun loadTrash() {
+        viewModelScope.launch {
+            _trashItems.value = trashManager.listItems()
+        }
+    }
+
+    fun openTrash() {
+        loadTrash()
+        _currentRoute.value = AppRoute.TRASH
+    }
+
+    fun restoreTrashItem(entry: TrashEntry) {
+        viewModelScope.launch {
+            val ok = trashManager.restore(entry)
+            _trashItems.value = trashManager.listItems()
+            silentRefreshAllPanes()
+            showStatusPill(
+                if (ok) "Restored ${entry.displayName}" else "Failed to restore item",
+                if (ok) StatusPillIcon.CHECK else StatusPillIcon.ERROR
+            )
+        }
+    }
+
+    fun deleteTrashForever(entry: TrashEntry) {
+        viewModelScope.launch {
+            val ok = trashManager.deletePermanently(entry)
+            _trashItems.value = trashManager.listItems()
+            showStatusPill(
+                if (ok) "Deleted permanently" else "Failed to delete item",
+                if (ok) StatusPillIcon.DELETE else StatusPillIcon.ERROR
+            )
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            val count = trashManager.emptyTrash()
+            _trashItems.value = emptyList()
+            showStatusPill("Emptied $count item(s) from Trash", StatusPillIcon.DELETE)
+        }
+    }
+
     private var boundService: ArchiveOperationService? = null
     private val pendingQueue = ArrayDeque<ArchiveJobSpec>()
 
@@ -275,6 +331,7 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun openQuickJump() {
+        loadTrash()
         _activeSheet.value = ActiveSheet.QuickJump
     }
 
@@ -650,6 +707,36 @@ class BrowserViewModel @Inject constructor(
 
         if (node.isImage) {
             openImageViewer(node, paneIndex)
+            return
+        }
+
+        if (node.extension == "pdf") {
+            _activeViewerNode.value = node
+            _currentRoute.value = AppRoute.PDF_VIEWER
+            return
+        }
+
+        if (node.extension == "docx") {
+            _activeViewerNode.value = node
+            _currentRoute.value = AppRoute.DOCX_VIEWER
+            return
+        }
+
+        if (node.extension == "html" || node.extension == "htm") {
+            _activeViewerNode.value = node
+            _currentRoute.value = AppRoute.HTML_VIEWER
+            return
+        }
+
+        if (node.isAudio) {
+            _activeViewerNode.value = node
+            _currentRoute.value = AppRoute.AUDIO_PLAYER
+            return
+        }
+
+        if (node.isVideo) {
+            _activeViewerNode.value = node
+            _currentRoute.value = AppRoute.VIDEO_PLAYER
             return
         }
 
@@ -1069,7 +1156,11 @@ class BrowserViewModel @Inject constructor(
         )
     }
 
-    fun confirmDelete(nodes: List<StorageNode>, paneIndex: Int = _activePaneIndex.value) {
+    fun confirmDelete(
+        nodes: List<StorageNode>,
+        paneIndex: Int = _activePaneIndex.value,
+        permanent: Boolean = false
+    ) {
         _activeSheet.value = null
         if (nodes.isEmpty()) return
         val pane = _panes.value.getOrNull(paneIndex)
@@ -1088,13 +1179,26 @@ class BrowserViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            val ok = storageRepository.deleteNodes(nodes)
-            clearSelection(paneIndex)
-            refreshPane(paneIndex, silent = true)
-            if (ok) {
-                showStatusPill("Deleted ${nodes.size} item(s)", StatusPillIcon.DELETE)
+            val canTrash = !permanent && nodes.all { it.backend == BackendKind.POSIX }
+            if (canTrash) {
+                val moved = trashManager.moveToTrash(nodes)
+                _trashItems.value = trashManager.listItems()
+                clearSelection(paneIndex)
+                refreshPane(paneIndex, silent = true)
+                if (moved > 0) {
+                    showStatusPill("Moved $moved item(s) to Trash", StatusPillIcon.DELETE)
+                } else {
+                    showStatusPill("Some items could not be moved to Trash", StatusPillIcon.ERROR)
+                }
             } else {
-                showStatusPill("Some items could not be deleted", StatusPillIcon.ERROR)
+                val ok = storageRepository.deleteNodes(nodes)
+                clearSelection(paneIndex)
+                refreshPane(paneIndex, silent = true)
+                if (ok) {
+                    showStatusPill("Deleted ${nodes.size} item(s)", StatusPillIcon.DELETE)
+                } else {
+                    showStatusPill("Some items could not be deleted", StatusPillIcon.ERROR)
+                }
             }
         }
     }
