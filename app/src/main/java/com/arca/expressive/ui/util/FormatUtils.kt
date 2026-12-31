@@ -41,3 +41,44 @@ fun formatTimestamp(millis: Long, includeTime: Boolean = false): String {
     val formatter = (if (includeTime) dateTimeFormatter else dateFormatter).withLocale(Locale.getDefault())
     return formatter.format(zoned)
 }
+
+/**
+ * Formats an absolute device path into a concise, human-friendly relative path
+ * without the `/storage/emulated/0/` prefix.
+ *
+ * Examples:
+ * - `/storage/emulated/0` -> `Internal Storage`
+ * - `/storage/emulated/0/Download` -> `Download`
+ * - `/storage/emulated/0/Download/Telegram/photo.jpg` -> `Download/Telegram/photo.jpg`
+ */
+fun formatFriendlyPath(
+    path: String,
+    primaryRoot: String = "/storage/emulated/0"
+): String {
+    val clean = path.replace('\\', '/').trimEnd('/').ifEmpty { "/" }
+    val normalizedRoot = primaryRoot.replace('\\', '/').trimEnd('/')
+    val candidates = buildList {
+        if (normalizedRoot.isNotEmpty()) add(normalizedRoot)
+        if (normalizedRoot != "/storage/emulated/0") add("/storage/emulated/0")
+    }
+    for (root in candidates) {
+        if (clean == root) return "Internal Storage"
+        if (clean.startsWith("$root/")) {
+            return clean.removePrefix("$root/")
+        }
+    }
+    return clean
+}
+
+/**
+ * Returns the friendly parent folder path for a file (without `/storage/emulated/0/`).
+ */
+fun formatFriendlyParent(
+    path: String,
+    primaryRoot: String = "/storage/emulated/0"
+): String {
+    val clean = path.replace('\\', '/').trimEnd('/')
+    val lastSlash = clean.lastIndexOf('/')
+    if (lastSlash <= 0) return "/"
+    return formatFriendlyPath(clean.substring(0, lastSlash), primaryRoot)
+}
