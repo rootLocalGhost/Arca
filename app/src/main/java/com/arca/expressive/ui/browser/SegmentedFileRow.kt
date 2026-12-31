@@ -396,13 +396,47 @@ fun FileThumbnailBox(
         )
     }
 
-    val border = if (node.isDirectory && settings.folderStyle == FolderStyle.CLASSIC_OUTLINED && !selected) {
+    val rawBorder = if (node.isDirectory && settings.folderStyle == FolderStyle.CLASSIC_OUTLINED && !selected) {
         BorderStroke(1.5.dp, tint)
+    } else if (!node.isDirectory && settings.fileIconTheme == com.arca.expressive.data.FileIconTheme.OUTLINED && !selected) {
+        BorderStroke(1.2.dp, tint.copy(alpha = 0.7f))
     } else null
+
+    val effectiveBg = when {
+        selected -> bg
+        node.isDirectory -> bg
+        settings.fileIconTheme == com.arca.expressive.data.FileIconTheme.MINIMAL -> Color.Transparent
+        settings.fileIconTheme == com.arca.expressive.data.FileIconTheme.COLORFUL -> when {
+            node.isApk -> Color(0xFFDCFCE7)
+            node.isArchive -> Color(0xFFFEF3C7)
+            node.isImage -> Color(0xFFDBEAFE)
+            node.isVideo -> Color(0xFFFCE7F3)
+            node.isAudio -> Color(0xFFEDE9FE)
+            node.isDocument -> Color(0xFFE0F2FE)
+            else -> bg
+        }
+        else -> bg
+    }
+    val effectiveTint = when {
+        selected -> tint
+        node.isDirectory -> tint
+        settings.fileIconTheme == com.arca.expressive.data.FileIconTheme.COLORFUL -> when {
+            node.isApk -> Color(0xFF166534)
+            node.isArchive -> Color(0xFF92400E)
+            node.isImage -> Color(0xFF1E40AF)
+            node.isVideo -> Color(0xFF9D174D)
+            node.isAudio -> Color(0xFF5B21B6)
+            node.isDocument -> Color(0xFF075985)
+            else -> tint
+        }
+        else -> tint
+    }
+
+    val border = rawBorder
 
     Surface(
         shape = shape,
-        color = bg,
+        color = effectiveBg,
         border = border,
         modifier = modifier.size(sizeDp.dp)
     ) {
@@ -433,7 +467,7 @@ fun FileThumbnailBox(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = tint,
+                            tint = effectiveTint,
                             modifier = Modifier.size((sizeDp * 0.54f).dp)
                         )
                     }
@@ -442,7 +476,7 @@ fun FileThumbnailBox(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = tint,
+                    tint = effectiveTint,
                     modifier = Modifier.size((sizeDp * 0.54f).dp)
                 )
             }

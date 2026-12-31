@@ -1326,14 +1326,15 @@ class BrowserViewModel @Inject constructor(
             return
         }
         val policy = settings.value.overwritePolicy
+        val askConflicts = settings.value.interactivePaste && policy == OverwritePolicy.ASK
         viewModelScope.launch {
-            val conflicts = if (policy == OverwritePolicy.ASK) {
+            val conflicts = if (askConflicts) {
                 withContext(Dispatchers.IO) {
                     clip.items.map { it.name }.filter { File(targetPane.currentPath, it).exists() }
                 }
             } else emptyList()
 
-            if (policy == OverwritePolicy.ASK && conflicts.isNotEmpty()) {
+            if (askConflicts && conflicts.isNotEmpty()) {
                 _activeSheet.value = ActiveSheet.OverwriteConflict(
                     pendingSources = clip.items,
                     destDir = targetPane.currentPath,
