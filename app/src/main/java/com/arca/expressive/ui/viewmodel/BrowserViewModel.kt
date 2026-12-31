@@ -892,6 +892,16 @@ class BrowserViewModel @Inject constructor(
             return
         }
 
+        val fileBehavior = settings.value.fileTapBehavior
+        if (!node.isArchive && !node.isApk && fileBehavior == com.arca.expressive.data.FileTapBehavior.SHOW_MENU) {
+            _activeSheet.value = ActiveSheet.FileActions(node)
+            return
+        }
+        if (!node.isArchive && !node.isApk && fileBehavior == com.arca.expressive.data.FileTapBehavior.OPEN_EXTERNAL) {
+            openFileExternally(node)
+            return
+        }
+
         if (node.isApk) {
             openApkInspector(node)
             return
@@ -970,18 +980,23 @@ class BrowserViewModel @Inject constructor(
 
     fun compressNodeQuick(node: StorageNode, format: String) {
         _activeSheet.value = null
-        val parent = File(node.path).parent ?: defaultRoot
+        val prefs = settings.value
+        val destDir = if (prefs.useArchiveFolder && prefs.defaultArchiveFolder.isNotBlank()) {
+            prefs.defaultArchiveFolder.trimEnd('/')
+        } else {
+            File(node.path).parent ?: defaultRoot
+        }
         val ext = if (format == "zip") "zip" else "7z"
-        val outputPath = "$parent/${node.name}.$ext"
+        val outputPath = "$destDir/${node.name}.$ext"
         val spec = ArchiveJobSpec.Compress(
             title = "Compressing ${node.name}",
             outputPath = outputPath,
             sourcePaths = listOf(node.path),
             format = ext,
-            level = if (ext == "zip") settings.value.defaultZipLevel else settings.value.default7zLevel,
-            method = if (ext == "zip") "DEFLATE" else "LZMA2",
-            solid = ext == "7z",
-            threads = settings.value.workerThreads
+            level = if (ext == "zip") prefs.defaultZipLevel else prefs.default7zLevel,
+            method = if (ext == "zip") "DEFLATE" else prefs.sevenZMethod.name,
+            solid = if (ext == "7z") prefs.sevenZSolidMode else false,
+            threads = prefs.workerThreads
         )
         enqueueJob(spec)
     }
@@ -1466,6 +1481,11 @@ class BrowserViewModel @Inject constructor(
                 }
             } else {
                 val ok = storageRepository.deleteNodes(nodes)
+                if (ok) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        nodes.forEach { runCatching { searchIndexStore.removePath(it.path) } }
+                    }
+                }
                 clearSelection(paneIndex)
                 refreshPane(paneIndex, silent = true)
                 if (ok) {
@@ -1489,6 +1509,9 @@ class BrowserViewModel @Inject constructor(
             val ok = storageRepository.createFolder(target, pane.safUri, name)
             refreshPane(paneIndex, silent = true)
             if (ok) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { searchIndexStore.upsertSingleFile(File(target)) }
+                }
                 notifyMediaScanner(target)
                 showStatusPill("Created folder \"$name\"", StatusPillIcon.CHECK)
             } else {
@@ -1505,6 +1528,9 @@ class BrowserViewModel @Inject constructor(
             val ok = storageRepository.createFile(target, pane.safUri, name)
             refreshPane(paneIndex, silent = true)
             if (ok) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { searchIndexStore.upsertSingleFile(File(target)) }
+                }
                 notifyMediaScanner(target)
                 showStatusPill("Created file \"$name\"", StatusPillIcon.CHECK)
             } else {
@@ -1515,11 +1541,17 @@ class BrowserViewModel @Inject constructor(
 
     fun openCreateArchiveSheetForNodes(nodes: List<StorageNode>, paneIndex: Int = _activePaneIndex.value) {
         val pane = _panes.value.getOrNull(paneIndex) ?: return
+        val prefs = settings.value
+        val destDir = if (prefs.useArchiveFolder && prefs.defaultArchiveFolder.isNotBlank()) {
+            prefs.defaultArchiveFolder.trimEnd('/')
+        } else {
+            pane.currentPath
+        }
         val available = pane.items.filter { it.backend != BackendKind.ARCHIVE_VIRTUAL }
         _activeSheet.value = ActiveSheet.CreateArchive(
             sources = nodes,
             availableItems = available,
-            destDir = pane.currentPath
+            destDir = destDir
         )
     }
 
@@ -1725,6 +1757,14 @@ class BrowserViewModel @Inject constructor(
 
         viewModelScope.launch {
             val ok = storageRepository.renameNode(node, newName)
+            if (ok) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        searchIndexStore.removePath(node.path)
+                        searchIndexStore.upsertSingleFile(File(newPath))
+                    }
+                }
+            }
             refreshPane(paneIndex, silent = true)
             if (!ok) {
                 showStatusPill("Rename failed", StatusPillIcon.ERROR)
