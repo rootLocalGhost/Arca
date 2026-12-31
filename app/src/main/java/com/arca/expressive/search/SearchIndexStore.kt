@@ -345,7 +345,8 @@ class SearchIndexStore @Inject constructor(
             SearchFileType.IMAGES -> "$COL_IS_DIR = 0 AND $COL_EXT IN ('jpg','jpeg','png','webp','gif','bmp','heic','heif','avif','svg')"
             SearchFileType.VIDEOS -> "$COL_IS_DIR = 0 AND $COL_EXT IN ('mp4','mkv','webm','mov','avi','3gp','m4v','flv')"
             SearchFileType.AUDIO -> "$COL_IS_DIR = 0 AND $COL_EXT IN ('mp3','m4a','wav','flac','ogg','opus','aac','wma')"
-            SearchFileType.DOCUMENTS -> "$COL_IS_DIR = 0 AND $COL_EXT IN ('pdf','doc','docx','xls','xlsx','ppt','pptx','txt','md','rtf','csv','json','xml','html','kt','java','py','js','ts','rs')"
+            SearchFileType.DOCUMENTS -> "$COL_IS_DIR = 0 AND $COL_EXT IN ('pdf','doc','docx','xls','xlsx','ppt','pptx','txt','md','rtf','csv')"
+            SearchFileType.CODE -> "$COL_IS_DIR = 0 AND $COL_EXT IN ('kt','java','py','js','ts','tsx','jsx','json','xml','html','htm','css','rs','c','cpp','h','go','sh','yaml','yml','toml','gradle','sql','md')"
         }
     }
 
