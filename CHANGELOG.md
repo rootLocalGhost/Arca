@@ -5,6 +5,22 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-31
+
+### Added
+- **Local SQLite Search Pre-Indexing (ON by Default)**: Added `SearchIndexStore` (`arca_search_index.db`) with incremental directory timestamp tracking, batched transactions, symlink & `.arca_trash` skipping, and instant `FuzzyMatcher`-ranked search hits. Users can toggle pre-indexing, view indexed item/folder counts and timestamps, or **Rebuild** / **Clear** the index from **Settings → General → Instant Search Index**.
+- **Duplicate File Previews**: Strata's **Duplicates** tab now renders image, video (with play overlay), and APK icon previews in group headers alongside a compact `Save X` pill and mobile-friendly truncated filenames for non-previewable files.
+- **Visual Protected & Excluded Path Picker**: Replaced manual path text fields in **Strata Safeguards** and **Settings → Strata & Safeguards** with a shared visual `StrataVisualPathPickerDialog` featuring quick-jump chips (`Internal`, `Download`, `DCIM`, `Documents`, `Pictures`, `Music`, `Movies`, `Android`), Up navigation, one-tap **Protect Here / Exclude Here**, and per-item toggles.
+- **Protect Current Folder in Super Menu**: Added a **Protect / Protected** toggle action right next to **Bookmark** and **Recycle Bin** in `QuickJumpSheet` (marking built-in defaults as `Protected*`).
+- **Cleaner Protected-Folder Skip Toggle**: Strata Cleaner now completely skips descending into protected folders by default (`includeProtectedInCleaner = false`), with an opt-in **Scan protected folders** toggle in both the Cleaner tab and Safeguards sheet (protected items remain never auto-selected).
+- **Friendly Relative Path Helpers**: Added `formatFriendlyPath()` and `formatFriendlyParent()` to strip `/storage/emulated/0/` across Strata, Settings, and the Super menu.
+
+### Changed
+- **Settings Sub-Pages Redesign**: Rebuilt every Settings sub-page (`General`, `Appearance`, `File List`, `Archive Engine`, `Strata & Safeguards`, `Privileged Access`) to match the calm, segmented Material 3 Expressive aesthetic of the main Settings Hub — removing nested group cards in favor of primary section headers and `SegmentedListItem` stacks.
+
+### Tests
+- **StrataEngineTest**: Updated cleaner assertions to verify protected folders and files are skipped by default and included (never auto-selected) when `includeProtectedFolders = true`.
+
 ## [2.5.0] - 2026-12-31
 
 ### Added
