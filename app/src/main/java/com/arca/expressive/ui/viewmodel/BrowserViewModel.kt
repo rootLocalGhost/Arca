@@ -1863,7 +1863,11 @@ class BrowserViewModel @Inject constructor(
         exploreStrataPath(trimmed.last(), pushToStack = false)
     }
 
-    fun runStrataReclaimScan(rootPath: String, staleDaysOverride: Int? = null) {
+    fun runStrataReclaimScan(
+        rootPath: String,
+        staleDaysOverride: Int? = null,
+        includeProtectedOverride: Boolean? = null
+    ) {
         strataReclaimJob?.cancel()
         strataReclaimJob = viewModelScope.launch {
             _isStrataScanningReclaim.value = true
@@ -1874,7 +1878,8 @@ class BrowserViewModel @Inject constructor(
                     staleDaysThreshold = staleDaysOverride ?: prefs.staleFileDaysThreshold,
                     userProtectedPaths = prefs.protectedPaths,
                     excludedScanPaths = prefs.excludedScanPaths,
-                    primaryRoot = defaultRoot
+                    primaryRoot = defaultRoot,
+                    includeProtectedFolders = includeProtectedOverride ?: prefs.includeProtectedInCleaner
                 )
                 _strataReclaimResult.value = res
             } catch (t: Throwable) {
@@ -1913,6 +1918,13 @@ class BrowserViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.setStaleFileDaysThreshold(days)
             runStrataReclaimScan(rootPath, staleDaysOverride = days)
+        }
+    }
+
+    fun setIncludeProtectedInCleaner(include: Boolean, rootPath: String) {
+        viewModelScope.launch {
+            settingsRepository.setIncludeProtectedInCleaner(include)
+            runStrataReclaimScan(rootPath, includeProtectedOverride = include)
         }
     }
 

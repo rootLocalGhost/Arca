@@ -88,6 +88,7 @@ data class AppSettings(
     val protectedPaths: Set<String> = emptySet(),
     val excludedScanPaths: Set<String> = emptySet(),
     val staleFileDaysThreshold: Int = 90,
+    val includeProtectedInCleaner: Boolean = false,
 
     // App Version Tracking (for in-app What's New sheet)
     val lastSeenVersionCode: Int = 0
@@ -145,6 +146,7 @@ class SettingsRepository @Inject constructor(
         val PROTECTED_PATHS = stringSetPreferencesKey("protected_paths")
         val EXCLUDED_SCAN_PATHS = stringSetPreferencesKey("excluded_scan_paths")
         val STALE_FILE_DAYS_THRESHOLD = intPreferencesKey("stale_file_days_threshold")
+        val INCLUDE_PROTECTED_IN_CLEANER = booleanPreferencesKey("include_protected_in_cleaner")
         val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val ANIMATIONS_ENABLED = booleanPreferencesKey("animations_enabled")
     }
@@ -198,6 +200,7 @@ class SettingsRepository @Inject constructor(
         protectedPaths = prefs[Keys.PROTECTED_PATHS] ?: emptySet(),
         excludedScanPaths = prefs[Keys.EXCLUDED_SCAN_PATHS] ?: emptySet(),
         staleFileDaysThreshold = (prefs[Keys.STALE_FILE_DAYS_THRESHOLD] ?: 90).coerceIn(1, 3650),
+        includeProtectedInCleaner = prefs[Keys.INCLUDE_PROTECTED_IN_CLEANER] ?: false,
         lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0
     )
 
@@ -251,6 +254,7 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.PROTECTED_PATHS] = updated.protectedPaths
             prefs[Keys.EXCLUDED_SCAN_PATHS] = updated.excludedScanPaths
             prefs[Keys.STALE_FILE_DAYS_THRESHOLD] = updated.staleFileDaysThreshold.coerceIn(1, 3650)
+            prefs[Keys.INCLUDE_PROTECTED_IN_CLEANER] = updated.includeProtectedInCleaner
             prefs[Keys.LAST_SEEN_VERSION_CODE] = updated.lastSeenVersionCode
         }
     }
@@ -303,5 +307,9 @@ class SettingsRepository @Inject constructor(
     suspend fun setStaleFileDaysThreshold(days: Int) {
         val clamped = days.coerceIn(1, 3650)
         update { cur -> cur.copy(staleFileDaysThreshold = clamped) }
+    }
+
+    suspend fun setIncludeProtectedInCleaner(include: Boolean) {
+        update { cur -> cur.copy(includeProtectedInCleaner = include) }
     }
 }

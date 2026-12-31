@@ -190,6 +190,7 @@ class StrataEngine(
         userProtectedPaths: Set<String> = emptySet(),
         excludedScanPaths: Set<String> = emptySet(),
         primaryRoot: String = rootPath,
+        includeProtectedFolders: Boolean = false,
         nowMillis: Long = System.currentTimeMillis()
     ): StrataReclaimResult = withContext(Dispatchers.IO) {
         val items = ArrayList<StrataReclaimItem>()
@@ -197,8 +198,14 @@ class StrataEngine(
         val staleCutoffMillis = nowMillis - clampedDays * MILLIS_PER_DAY
 
         val rootDir = File(rootPath)
+        val rootIsProtected = !includeProtectedFolders && PathProtectionPolicy.isProtected(
+            path = rootDir.absolutePath,
+            userProtectedPaths = userProtectedPaths,
+            primaryRoot = primaryRoot
+        )
         if (rootDir.exists() && rootDir.isDirectory && rootDir.canRead() && !isSymlink(rootDir) &&
-            !PathProtectionPolicy.isExcluded(rootDir.absolutePath, excludedScanPaths)
+            !PathProtectionPolicy.isExcluded(rootDir.absolutePath, excludedScanPaths) &&
+            !rootIsProtected
         ) {
             val visitedCanon = HashSet<String>()
             visitedCanon.add(canonicalOrAbsolute(rootDir))
@@ -229,6 +236,16 @@ class StrataEngine(
                     }
 
                     if (PathProtectionPolicy.isExcluded(childPath, excludedScanPaths)) {
+                        frame.recursivelyEmpty = false
+                        continue
+                    }
+
+                    if (!includeProtectedFolders && PathProtectionPolicy.isProtected(
+                            path = childPath,
+                            userProtectedPaths = userProtectedPaths,
+                            primaryRoot = primaryRoot
+                        )
+                    ) {
                         frame.recursivelyEmpty = false
                         continue
                     }
@@ -350,6 +367,7 @@ class StrataEngine(
                             userProtectedPaths = userProtectedPaths,
                             primaryRoot = primaryRoot
                         )
+                        if (!includeProtectedFolders && isProt) continue
                         items.add(
                             StrataReclaimItem(
                                 path = cand.path,

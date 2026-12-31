@@ -173,6 +173,7 @@ fun StrataScreen(
     protectedPaths: Set<String>,
     excludedScanPaths: Set<String>,
     staleDaysThreshold: Int,
+    includeProtectedInCleaner: Boolean = false,
     onExploreDrillDown: (String) -> Unit,
     onExplorePopTo: (Int) -> Unit,
     onExplorePop: () -> Unit,
@@ -180,6 +181,7 @@ fun StrataScreen(
     onScanReclaim: (String) -> Unit,
     onScanDuplicates: (String) -> Unit,
     onChangeStaleDays: (Int, String) -> Unit,
+    onToggleIncludeProtected: (Boolean, String) -> Unit = { _, _ -> },
     onExecuteDeletePlan: (StrataDeletePlan, String) -> Unit,
     onToggleProtectPath: (String) -> Unit,
     onToggleExcludePath: (String) -> Unit,
@@ -393,11 +395,13 @@ fun StrataScreen(
                         result = reclaimResult,
                         isScanning = isScanningReclaim,
                         staleDaysThreshold = staleDaysThreshold,
+                        includeProtectedInCleaner = includeProtectedInCleaner,
                         protectedPaths = protectedPaths,
                         excludedScanPaths = excludedScanPaths,
                         primaryRoot = primaryRoot,
                         onRescan = { onScanReclaim(currentExplorePath) },
                         onChangeStaleDays = { days -> onChangeStaleDays(days, currentExplorePath) },
+                        onToggleIncludeProtected = { include -> onToggleIncludeProtected(include, currentExplorePath) },
                         onReviewDelete = { pendingDeletePlan = it },
                         onToggleProtect = onToggleProtectPath,
                         onToggleExclude = onToggleExcludePath
@@ -438,6 +442,8 @@ fun StrataScreen(
             primaryRoot = primaryRoot,
             protectedPaths = protectedPaths,
             excludedScanPaths = excludedScanPaths,
+            includeProtectedInCleaner = includeProtectedInCleaner,
+            onToggleIncludeProtected = { include -> onToggleIncludeProtected(include, currentExplorePath) },
             onToggleProtectPath = onToggleProtectPath,
             onToggleExcludePath = onToggleExcludePath,
             onDismiss = { showProtectionSheet = false }
@@ -1020,11 +1026,13 @@ private fun StrataCleanerTab(
     result: StrataReclaimResult?,
     isScanning: Boolean,
     staleDaysThreshold: Int,
+    includeProtectedInCleaner: Boolean,
     protectedPaths: Set<String>,
     excludedScanPaths: Set<String>,
     primaryRoot: String,
     onRescan: () -> Unit,
     onChangeStaleDays: (Int) -> Unit,
+    onToggleIncludeProtected: (Boolean) -> Unit,
     onReviewDelete: (StrataDeletePlan) -> Unit,
     onToggleProtect: (String) -> Unit,
     onToggleExclude: (String) -> Unit
@@ -1165,6 +1173,67 @@ private fun StrataCleanerTab(
                             onClick = { onChangeStaleDays(days) },
                             label = { Text("${days}d") },
                             shape = CircleShape
+                        )
+                    }
+                }
+            }
+
+            // Protected Folders Scan Toggle (OFF by default — protected folders are not even walked)
+            item {
+                Surface(
+                    onClick = { onToggleIncludeProtected(!includeProtectedInCleaner) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (includeProtectedInCleaner) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = if (includeProtectedInCleaner) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Scan protected folders",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (includeProtectedInCleaner) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                            Text(
+                                text = if (includeProtectedInCleaner) {
+                                    "Enabled — protected items are still never auto-selected"
+                                } else {
+                                    "Skipped completely for safety (DCIM, Documents, custom)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (includeProtectedInCleaner) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Switch(
+                            checked = includeProtectedInCleaner,
+                            onCheckedChange = onToggleIncludeProtected
                         )
                     }
                 }
@@ -1811,6 +1880,8 @@ fun StrataProtectionSheet(
     primaryRoot: String = "/storage/emulated/0",
     protectedPaths: Set<String>,
     excludedScanPaths: Set<String>,
+    includeProtectedInCleaner: Boolean = false,
+    onToggleIncludeProtected: (Boolean) -> Unit = {},
     onToggleProtectPath: (String) -> Unit,
     onToggleExcludePath: (String) -> Unit,
     onDismiss: () -> Unit
@@ -1842,7 +1913,29 @@ fun StrataProtectionSheet(
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Always Protected by Default", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    Text("DCIM, Pictures, Documents, Music, Movies, Recordings, .arca_trash, and personal documents/media are never auto-selected.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("DCIM, Pictures, Documents, Music, Movies, Recordings, .arca_trash, and personal documents/media are skipped completely by the Cleaner unless enabled below.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            Surface(
+                onClick = { onToggleIncludeProtected(!includeProtectedInCleaner) },
+                shape = RoundedCornerShape(18.dp),
+                color = if (includeProtectedInCleaner) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Check protected folders in Cleaner", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (includeProtectedInCleaner) "Included in scans (never auto-selected)" else "Off — Cleaner skips protected folders",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = includeProtectedInCleaner, onCheckedChange = onToggleIncludeProtected)
                 }
             }
 
