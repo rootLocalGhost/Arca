@@ -5,12 +5,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
@@ -23,6 +25,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.ui.util.formatBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,8 +51,9 @@ fun HtmlViewerScreen(
     BackHandler(onBack = onBack)
 
     var htmlContent by remember(node.path) { mutableStateOf<String?>(null) }
+    var reloadNonce by remember(node.path) { mutableIntStateOf(0) }
 
-    LaunchedEffect(node.path) {
+    LaunchedEffect(node.path, reloadNonce) {
         htmlContent = withContext(Dispatchers.IO) {
             runCatching {
                 val f = File(node.path)
@@ -66,12 +71,20 @@ fun HtmlViewerScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = node.name,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = node.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Offline sandbox • ${formatBytes(node.size)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -79,6 +92,9 @@ fun HtmlViewerScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { reloadNonce++ }) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Reload")
+                    }
                     IconButton(onClick = { onViewSource(node) }) {
                         Icon(Icons.Rounded.Code, contentDescription = "View source")
                     }
@@ -113,6 +129,8 @@ fun HtmlViewerScreen(
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
                             settings.blockNetworkLoads = true
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
                             webViewClient = object : WebViewClient() {

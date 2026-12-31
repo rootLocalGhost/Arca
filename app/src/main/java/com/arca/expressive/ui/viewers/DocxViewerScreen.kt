@@ -10,22 +10,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TextDecrease
+import androidx.compose.material.icons.rounded.TextIncrease
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.ui.util.formatBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
@@ -59,6 +66,11 @@ fun DocxViewerScreen(
     var blocks by remember(node.path) { mutableStateOf<List<DocxBlock>>(emptyList()) }
     var isLoading by remember(node.path) { mutableStateOf(true) }
     var errorMsg by remember(node.path) { mutableStateOf<String?>(null) }
+    var textScale by remember { mutableFloatStateOf(1f) }
+
+    val wordCount = remember(blocks) {
+        blocks.sumOf { it.text.split(Regex("\\s+")).count { w -> w.isNotBlank() } }
+    }
 
     LaunchedEffect(node.path) {
         isLoading = true
@@ -75,12 +87,20 @@ fun DocxViewerScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = node.name,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Column {
+                        Text(
+                            text = node.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (wordCount > 0) "$wordCount words • ${formatBytes(node.size)}" else formatBytes(node.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -88,6 +108,12 @@ fun DocxViewerScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { textScale = (textScale - 0.1f).coerceAtLeast(0.8f) }) {
+                        Icon(Icons.Rounded.TextDecrease, contentDescription = "Smaller text")
+                    }
+                    IconButton(onClick = { textScale = (textScale + 0.1f).coerceAtMost(1.5f) }) {
+                        Icon(Icons.Rounded.TextIncrease, contentDescription = "Larger text")
+                    }
                     IconButton(onClick = { onOpenWith(node) }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open with")
                     }
@@ -118,30 +144,45 @@ fun DocxViewerScreen(
                     Text(errorMsg.orEmpty(), color = MaterialTheme.colorScheme.error)
                 }
                 blocks.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No readable text found in document", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("No readable text found in document.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 else -> SelectionContainer {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        items(blocks) { block ->
-                            Text(
-                                text = block.text,
-                                style = if (block.isHeading) {
-                                    MaterialTheme.typography.titleLarge
-                                } else {
-                                    MaterialTheme.typography.bodyLarge
-                                },
-                                fontWeight = if (block.isHeading) FontWeight.Bold else FontWeight.Normal,
-                                color = if (block.isHeading) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
-                            )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    blocks.forEach { block ->
+                                        Text(
+                                            text = block.text,
+                                            style = if (block.isHeading) {
+                                                MaterialTheme.typography.titleLarge.copy(
+                                                    fontSize = (20f * textScale).sp,
+                                                    lineHeight = (28f * textScale).sp
+                                                )
+                                            } else {
+                                                MaterialTheme.typography.bodyLarge.copy(
+                                                    fontSize = (15.5f * textScale).sp,
+                                                    lineHeight = (24f * textScale).sp
+                                                )
+                                            },
+                                            fontWeight = if (block.isHeading) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (block.isHeading) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -155,52 +196,50 @@ private fun parseDocxBlocks(file: File): List<DocxBlock> {
     ZipFile(file).use { zip ->
         val entry = zip.getEntry("word/document.xml") ?: return emptyList()
         zip.getInputStream(entry).use { input ->
-            val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }
+            val factory = XmlPullParserFactory.newInstance()
             val parser = factory.newPullParser()
             parser.setInput(input, "UTF-8")
 
-            val para = StringBuilder()
-            var inText = false
+            var eventType = parser.eventType
+            val currentPara = StringBuilder()
             var isHeading = false
 
-            var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT) {
-                when (event) {
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                when (eventType) {
                     XmlPullParser.START_TAG -> {
                         when (parser.name) {
-                            "p" -> {
-                                para.setLength(0)
+                            "w:p", "p" -> {
+                                currentPara.clear()
                                 isHeading = false
                             }
-                            "pStyle" -> {
-                                val styleVal = parser.getAttributeValue(null, "val")
-                                    ?: parser.getAttributeValue("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "val")
+                            "w:pStyle", "pStyle" -> {
+                                val valAttr = parser.getAttributeValue(null, "w:val")
+                                    ?: parser.getAttributeValue(null, "val")
                                     ?: ""
-                                if (styleVal.contains("Heading", ignoreCase = true) || styleVal.equals("Title", ignoreCase = true)) {
+                                if (valAttr.contains("Heading", ignoreCase = true) ||
+                                    valAttr.equals("Title", ignoreCase = true)
+                                ) {
                                     isHeading = true
                                 }
                             }
-                            "t" -> inText = true
-                            "tab" -> para.append('\t')
-                            "br" -> para.append('\n')
+                            "w:t", "t" -> {
+                                val txt = parser.nextText()
+                                if (!txt.isNullOrEmpty()) currentPara.append(txt)
+                            }
+                            "w:tab", "tab" -> currentPara.append('\t')
+                            "w:br", "br" -> currentPara.append('\n')
                         }
                     }
-                    XmlPullParser.TEXT -> {
-                        if (inText) para.append(parser.text)
-                    }
                     XmlPullParser.END_TAG -> {
-                        when (parser.name) {
-                            "t" -> inText = false
-                            "p" -> {
-                                val clean = para.toString().trim()
-                                if (clean.isNotEmpty()) {
-                                    result.add(DocxBlock(clean, isHeading))
-                                }
+                        if (parser.name == "w:p" || parser.name == "p") {
+                            val line = currentPara.toString().trim()
+                            if (line.isNotEmpty()) {
+                                result.add(DocxBlock(line, isHeading))
                             }
                         }
                     }
                 }
-                event = parser.next()
+                eventType = parser.next()
             }
         }
     }

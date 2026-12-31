@@ -21,8 +21,10 @@ import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,8 +55,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.ui.util.formatBytes
 import kotlinx.coroutines.delay
 import java.io.File
+
+private val SPEED_OPTIONS = listOf(1.0f, 1.25f, 1.5f, 2.0f)
 
 @Composable
 fun AudioPlayerScreen(
@@ -65,31 +71,44 @@ fun AudioPlayerScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
-    var isPlaying by remember { mutableStateOf(false) }
-    var positionMs by remember { mutableIntStateOf(0) }
-    var durationMs by remember { mutableIntStateOf(0) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var isPrepared by remember(node.path) { mutableStateOf(false) }
+    var isPlaying by remember(node.path) { mutableStateOf(false) }
+    var isLooping by remember(node.path) { mutableStateOf(false) }
+    var speed by remember(node.path) { mutableFloatStateOf(1.0f) }
+    var positionMs by remember(node.path) { mutableIntStateOf(0) }
+    var durationMs by remember(node.path) { mutableIntStateOf(0) }
+    var errorMsg by remember(node.path) { mutableStateOf<String?>(null) }
 
     val mediaPlayer = remember(node.path) {
         MediaPlayer().apply {
+            setOnPreparedListener { mp ->
+                isPrepared = true
+                durationMs = mp.duration.coerceAtLeast(0)
+                runCatching { mp.start(); isPlaying = true }
+            }
+            setOnCompletionListener {
+                if (!it.isLooping) {
+                    isPlaying = false
+                    positionMs = durationMs
+                }
+            }
+            setOnErrorListener { _, _, _ ->
+                errorMsg = "Unable to play audio file"
+                isPlaying = false
+                isPrepared = false
+                true
+            }
             runCatching {
                 setDataSource(context, node.safUri ?: Uri.fromFile(File(node.path)))
-                prepare()
-                durationMs = duration.coerceAtLeast(0)
-                start()
-                isPlaying = true
-                setOnCompletionListener {
-                    isPlaying = false
-                    positionMs = duration.coerceAtLeast(0)
-                }
+                prepareAsync()
             }.onFailure {
-                errorMsg = it.message ?: "Unable to play audio file"
+                errorMsg = it.message ?: "Unable to open audio file"
             }
         }
     }
 
-    LaunchedEffect(isPlaying) {
-        while (isPlaying) {
+    LaunchedEffect(isPlaying, isPrepared) {
+        while (isPlaying && isPrepared) {
             runCatching { positionMs = mediaPlayer.currentPosition }
             delay(200L)
         }
@@ -112,7 +131,12 @@ fun AudioPlayerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Audio Player", fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Column {
+                        Text("Audio Player", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(formatBytes(node.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -141,102 +165,150 @@ fun AudioPlayerScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = MaterialShapes.SoftBurst.toShape(),
+                shape = MaterialShapes.Cookie7Sided.toShape(),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(164.dp)
+                modifier = Modifier.size(168.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(72.dp)
-                    )
+                    if (!isPrepared && errorMsg == null) {
+                        ContainedLoadingIndicator(modifier = Modifier.size(44.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(72.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(26.dp))
 
             Text(
                 text = node.name,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            if (errorMsg != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(errorMsg.orEmpty(), color = MaterialTheme.colorScheme.error)
-            } else {
-                Spacer(Modifier.height(28.dp))
-                Slider(
-                    value = positionMs.toFloat(),
-                    onValueChange = {
-                        positionMs = it.toInt()
-                        runCatching { mediaPlayer.seekTo(positionMs) }
+            errorMsg?.let { err ->
+                Spacer(Modifier.height(10.dp))
+                Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+
+            Spacer(Modifier.height(26.dp))
+
+            Slider(
+                value = if (durationMs > 0) positionMs.toFloat() / durationMs.toFloat() else 0f,
+                onValueChange = { frac ->
+                    if (isPrepared && durationMs > 0) {
+                        val target = (frac * durationMs).toInt().coerceIn(0, durationMs)
+                        positionMs = target
+                        runCatching { mediaPlayer.seekTo(target) }
+                    }
+                },
+                enabled = isPrepared && durationMs > 0,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(formatMs(positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("-${formatMs((durationMs - positionMs).coerceAtLeast(0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Spacer(Modifier.height(22.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        isLooping = !isLooping
+                        runCatching { mediaPlayer.isLooping = isLooping }
                     },
-                    valueRange = 0f..durationMs.coerceAtLeast(1).toFloat(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    enabled = isPrepared
                 ) {
-                    Text(formatMs(positionMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatMs(durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        Icons.Rounded.Repeat,
+                        contentDescription = "Loop",
+                        tint = if (isLooping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
-                Spacer(Modifier.height(20.dp))
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FilledTonalIconButton(
+                    onClick = {
+                        val target = (positionMs - 10_000).coerceAtLeast(0)
+                        positionMs = target
+                        runCatching { mediaPlayer.seekTo(target) }
+                    },
+                    enabled = isPrepared,
+                    modifier = Modifier.size(52.dp)
                 ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            val next = (positionMs - 10_000).coerceAtLeast(0)
-                            positionMs = next
-                            runCatching { mediaPlayer.seekTo(next) }
-                        },
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = "Rewind 10 seconds")
-                    }
+                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds")
+                }
 
-                    FilledIconButton(
-                        onClick = {
-                            runCatching {
-                                if (mediaPlayer.isPlaying) {
-                                    mediaPlayer.pause()
-                                    isPlaying = false
-                                } else {
-                                    mediaPlayer.start()
-                                    isPlaying = true
-                                }
+                FilledIconButton(
+                    onClick = {
+                        if (!isPrepared) return@FilledIconButton
+                        runCatching {
+                            if (isPlaying) {
+                                mediaPlayer.pause()
+                                isPlaying = false
+                            } else {
+                                mediaPlayer.start()
+                                isPlaying = true
                             }
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.size(68.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
+                        }
+                    },
+                    enabled = isPrepared && errorMsg == null,
+                    shape = CircleShape,
+                    modifier = Modifier.size(72.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
 
-                    FilledTonalIconButton(
-                        onClick = {
-                            val next = (positionMs + 10_000).coerceAtMost(durationMs)
-                            positionMs = next
-                            runCatching { mediaPlayer.seekTo(next) }
-                        },
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds")
-                    }
+                FilledTonalIconButton(
+                    onClick = {
+                        val target = (positionMs + 10_000).coerceAtMost(durationMs)
+                        positionMs = target
+                        runCatching { mediaPlayer.seekTo(target) }
+                    },
+                    enabled = isPrepared,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds")
+                }
+
+                Surface(
+                    onClick = {
+                        if (!isPrepared) return@Surface
+                        val idx = SPEED_OPTIONS.indexOf(speed)
+                        val next = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.size]
+                        speed = next
+                        runCatching {
+                            mediaPlayer.playbackParams = mediaPlayer.playbackParams.setSpeed(next)
+                        }
+                    },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = if (speed == 1.0f) "1x" else "${speed}x",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
                 }
             }
         }
