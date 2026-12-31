@@ -2033,13 +2033,13 @@ fun StrataProtectionSheet(
     }
 }
 
-private enum class StrataPickerMode {
+internal enum class StrataPickerMode {
     PROTECT,
     EXCLUDE
 }
 
 @Composable
-private fun StrataVisualPathPickerDialog(
+internal fun StrataVisualPathPickerDialog(
     mode: StrataPickerMode,
     initialPath: String,
     primaryRoot: String,
