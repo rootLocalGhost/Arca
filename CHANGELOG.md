@@ -5,6 +5,24 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-31
+
+### Added
+- **Full Runtime Wiring of ZArchiver-Parity Settings**:
+  - `fontScale` (`SMALL` / `NORMAL` / `LARGE`) now scales UI typography app-wide via `LocalDensity` in `ArcaTheme`.
+  - `backgroundStyle` (`DEFAULT` / `ELEVATED` / `PURE_SURFACE`) now updates the active color scheme surface dynamically.
+  - `toolbarTintMode` (`SURFACE` / `PRIMARY_CONTAINER` / `PRIMARY`) now styles the browser `TopAppBar` with automatic contrast-matched icons and title tint.
+  - `semiTransparentFab` now applies translucency to `BottomExpressivePill` and `FloatingPastePill`.
+  - `fileTapBehavior` (`OPEN_INTERNAL` / `OPEN_EXTERNAL` / `SHOW_MENU`) is now enforced on single-tap in `BrowserViewModel.onNodeClicked`.
+  - `sevenZMethod`, `sevenZSolidMode`, and `useArchiveFolder` / `defaultArchiveFolder` are now applied in `compressNodeQuick` and `openCreateArchiveSheetForNodes`.
+  - `showFavoritesPanel` now toggles the Pinned Bookmarks section in `QuickJumpSheet` (**Super**).
+- **Live SQLite Search Index Hooks**: `BrowserViewModel` now calls `SearchIndexStore.upsertSingleFile()` and `removePath()` directly after creating folders/files, renaming, and deleting so indexed search results stay immediately up to date.
+- **Visual Pickers Across All Settings Paths**: Replaced the remaining raw `OutlinedTextField` path inputs (**Home Folder**, **Store New Archives In**, and **Custom Background Image**) in `SettingsHubScreen` with the shared `StrataVisualPathPickerDialog`.
+
+### Fixed
+- **CI Workflow Triggers**: Updated `.github/workflows/ci.yml` so CI runs only on `v*` tag pushes and manual `workflow_dispatch` rather than every commit on `main` (added `workflow_dispatch` to `release.yml` as well).
+- **v2.6.0 Release Build Error**: Verified `SearchIndexStore.kt` includes the exhaustive `SearchFileType.CODE` branch (fixed in `8f9f798`, now included in `v3.0.0`).
+
 ## [2.7.0] - 2026-12-31
 
 ### Added
