@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -67,11 +68,13 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -89,7 +92,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
@@ -116,9 +118,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
+import com.arca.expressive.ApkIconRequest
 import com.arca.expressive.strata.DuplicateKeepHelper
 import com.arca.expressive.strata.DuplicateKeepStrategy
 import com.arca.expressive.strata.PathProtectionPolicy
@@ -131,6 +137,11 @@ import com.arca.expressive.strata.StrataReclaimCategory
 import com.arca.expressive.strata.StrataReclaimItem
 import com.arca.expressive.strata.StrataReclaimResult
 import com.arca.expressive.ui.util.formatBytes
+import com.arca.expressive.ui.util.formatFriendlyParent
+import com.arca.expressive.ui.util.formatFriendlyPath
+import com.arca.expressive.ui.util.formatTimestamp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 private data class StrataBreakdownCategory(
@@ -412,6 +423,7 @@ fun StrataScreen(
         StrataReviewDeleteSheet(
             initialPlan = plan,
             appCacheBytes = reclaimResult?.appCacheBytes ?: 0L,
+            primaryRoot = primaryRoot,
             onDismiss = { pendingDeletePlan = null },
             onConfirm = { confirmedPlan ->
                 pendingDeletePlan = null
@@ -423,6 +435,7 @@ fun StrataScreen(
     if (showProtectionSheet) {
         StrataProtectionSheet(
             currentExplorePath = currentExplorePath,
+            primaryRoot = primaryRoot,
             protectedPaths = protectedPaths,
             excludedScanPaths = excludedScanPaths,
             onToggleProtectPath = onToggleProtectPath,
@@ -1248,7 +1261,7 @@ private fun StrataCleanerTab(
                                                             Icon(Icons.Rounded.Shield, contentDescription = "Protected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                                                         }
                                                     }
-                                                    Text(entry.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(formatFriendlyPath(entry.path, primaryRoot), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(formatBytes(entry.sizeBytes), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -1395,6 +1408,17 @@ private fun StrataDuplicatesTab(
             }
 
             itemsIndexed(groups, key = { _, g -> g.sha256 }) { _, group ->
+                val samplePath = group.paths.firstOrNull().orEmpty()
+                val previewType = duplicatePreviewType(samplePath)
+                val hasVisualPreview = previewType != DuplicatePreviewKind.NONE
+                val hasDistinctNames = group.paths.map { File(it).name }.toSet().size > 1
+                val kindLabel = when (previewType) {
+                    DuplicatePreviewKind.IMAGE -> "photos"
+                    DuplicatePreviewKind.VIDEO -> "videos"
+                    DuplicatePreviewKind.APK -> "APKs"
+                    DuplicatePreviewKind.NONE -> "copies"
+                }
+
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1402,27 +1426,79 @@ private fun StrataDuplicatesTab(
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // Group Header: visual preview when available, otherwise clean truncated filename
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "${group.paths.size} copies • ${formatBytes(group.fileSize)} each",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = group.sha256.take(10),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            if (samplePath.isNotEmpty()) {
+                                DuplicatePreviewThumb(
+                                    path = samplePath,
+                                    previewKind = previewType,
+                                    sizeDp = 58
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                if (hasVisualPreview) {
+                                    Text(
+                                        text = "${group.paths.size} identical $kindLabel",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                } else {
+                                    Text(
+                                        text = File(samplePath).name.ifEmpty { "Duplicate file" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "${group.paths.size} copies • ${formatBytes(group.fileSize)} each",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                ) {
+                                    Text(
+                                        text = "Save ${formatBytes(group.reclaimableBytes)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
-                        group.paths.forEach { path ->
+
+                        // Individual copies with concise friendly locations
+                        group.entries.forEachIndexed { copyIdx, dupEntry ->
+                            val path = dupEntry.path
                             val isSelected = selectedForRemoval[path] == true
                             val isProt = PathProtectionPolicy.isProtected(path, protectedPaths, primaryRoot)
+                            val friendlyFolder = formatFriendlyParent(path, primaryRoot)
+                            val subtitleText = buildString {
+                                if (!hasVisualPreview || hasDistinctNames) {
+                                    append(File(path).name)
+                                } else {
+                                    val ts = formatTimestamp(dupEntry.lastModifiedMillis)
+                                    append(if (ts.isNotEmpty()) ts else "Copy ${copyIdx + 1}")
+                                }
+                            }
+
                             Surface(
                                 onClick = { selectedForRemoval[path] = !isSelected },
                                 shape = RoundedCornerShape(14.dp),
@@ -1431,14 +1507,38 @@ private fun StrataDuplicatesTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(checked = isSelected, onCheckedChange = { selectedForRemoval[path] = it })
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(File(path).name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Folder,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = friendlyFolder,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = subtitleText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
+                                    Spacer(Modifier.width(6.dp))
                                     if (isProt) {
                                         Icon(Icons.Rounded.Shield, contentDescription = "Protected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                     } else {
@@ -1549,6 +1649,7 @@ private fun StrataEmptyState(
 fun StrataReviewDeleteSheet(
     initialPlan: StrataDeletePlan,
     appCacheBytes: Long = 0L,
+    primaryRoot: String = "/storage/emulated/0",
     onDismiss: () -> Unit,
     onConfirm: (StrataDeletePlan) -> Unit
 ) {
@@ -1682,7 +1783,7 @@ fun StrataReviewDeleteSheet(
                                     if (target.requiresDirectRemoval) add("Direct removal")
                                 }.joinToString(" • ")
                                 Text(badge, color = if (target.isProtected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(target.path, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(formatFriendlyPath(target.path, primaryRoot), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         },
                         trailingContent = { Text(formatBytes(target.sizeBytes), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) },
@@ -1707,6 +1808,7 @@ fun StrataReviewDeleteSheet(
 @Composable
 fun StrataProtectionSheet(
     currentExplorePath: String,
+    primaryRoot: String = "/storage/emulated/0",
     protectedPaths: Set<String>,
     excludedScanPaths: Set<String>,
     onToggleProtectPath: (String) -> Unit,
@@ -1714,7 +1816,7 @@ fun StrataProtectionSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var customPathInput by remember { mutableStateOf("") }
+    var pickerMode by remember { mutableStateOf<StrataPickerMode?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -1759,52 +1861,31 @@ fun StrataProtectionSheet(
                 )
             }
 
-            OutlinedTextField(
-                value = customPathInput,
-                onValueChange = { customPathInput = it },
-                label = { Text("Add folder or file path") },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Visual Picker Buttons (no manual path typing required)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
-                    onClick = {
-                        val p = customPathInput.trim()
-                        if (p.isNotEmpty() && p !in protectedPaths) {
-                            onToggleProtectPath(p)
-                            customPathInput = ""
-                        }
-                    },
-                    enabled = customPathInput.isNotBlank(),
+                    onClick = { pickerMode = StrataPickerMode.PROTECT },
                     shape = CircleShape,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Protect")
+                    Icon(Icons.Rounded.Shield, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pick to Protect", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 FilledTonalButton(
-                    onClick = {
-                        val p = customPathInput.trim()
-                        if (p.isNotEmpty() && p !in excludedScanPaths) {
-                            onToggleExcludePath(p)
-                            customPathInput = ""
-                        }
-                    },
-                    enabled = customPathInput.isNotBlank(),
+                    onClick = { pickerMode = StrataPickerMode.EXCLUDE },
                     shape = CircleShape,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Exclude")
+                    Icon(Icons.Rounded.FolderOff, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pick to Exclude", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
             Text("Protected Paths (${protectedPaths.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             if (protectedPaths.isEmpty()) {
-                Text("No custom protected paths added.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No custom protected paths added. Tap \"Pick to Protect\" or use Super → Protect inside any folder.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val sortedProt = protectedPaths.sorted()
                 Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -1815,8 +1896,8 @@ fun StrataProtectionSheet(
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             leadingContent = { Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary) },
                             trailingContent = { IconButton(onClick = { onToggleProtectPath(path) }) { Icon(Icons.Rounded.Close, "Remove") } },
-                            supportingContent = { Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            content = { Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.Medium, maxLines = 1) }
+                            supportingContent = { Text(formatFriendlyPath(path, primaryRoot), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            content = { Text(File(path).name.ifEmpty { formatFriendlyPath(path, primaryRoot) }, fontWeight = FontWeight.Medium, maxLines = 1) }
                         )
                     }
                 }
@@ -1835,10 +1916,385 @@ fun StrataProtectionSheet(
                             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             leadingContent = { Icon(Icons.Rounded.FolderOff, null, tint = MaterialTheme.colorScheme.secondary) },
                             trailingContent = { IconButton(onClick = { onToggleExcludePath(path) }) { Icon(Icons.Rounded.Close, "Remove") } },
-                            supportingContent = { Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            content = { Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.Medium, maxLines = 1) }
+                            supportingContent = { Text(formatFriendlyPath(path, primaryRoot), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            content = { Text(File(path).name.ifEmpty { formatFriendlyPath(path, primaryRoot) }, fontWeight = FontWeight.Medium, maxLines = 1) }
                         )
                     }
+                }
+            }
+        }
+    }
+
+    pickerMode?.let { mode ->
+        StrataVisualPathPickerDialog(
+            mode = mode,
+            initialPath = currentExplorePath.ifBlank { primaryRoot },
+            primaryRoot = primaryRoot,
+            selectedPaths = if (mode == StrataPickerMode.PROTECT) protectedPaths else excludedScanPaths,
+            onTogglePath = { path ->
+                if (mode == StrataPickerMode.PROTECT) onToggleProtectPath(path)
+                else onToggleExcludePath(path)
+            },
+            onDismiss = { pickerMode = null }
+        )
+    }
+}
+
+private enum class StrataPickerMode {
+    PROTECT,
+    EXCLUDE
+}
+
+@Composable
+private fun StrataVisualPathPickerDialog(
+    mode: StrataPickerMode,
+    initialPath: String,
+    primaryRoot: String,
+    selectedPaths: Set<String>,
+    onTogglePath: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isProtect = mode == StrataPickerMode.PROTECT
+    var browsePath by remember(initialPath) {
+        mutableStateOf(if (File(initialPath).isDirectory) initialPath else (File(initialPath).parent ?: primaryRoot))
+    }
+    var children by remember { mutableStateOf<List<File>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(browsePath) {
+        isLoading = true
+        children = withContext(Dispatchers.IO) {
+            val dir = File(browsePath)
+            val listed = dir.listFiles()?.toList().orEmpty()
+            listed
+                .filter { !it.name.startsWith(".arca_trash") }
+                .sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
+        }
+        isLoading = false
+    }
+
+    val quickFolders = remember(primaryRoot) {
+        listOf(
+            "Internal" to primaryRoot,
+            "Download" to "$primaryRoot/Download",
+            "DCIM" to "$primaryRoot/DCIM",
+            "Documents" to "$primaryRoot/Documents",
+            "Pictures" to "$primaryRoot/Pictures",
+            "Music" to "$primaryRoot/Music",
+            "Movies" to "$primaryRoot/Movies",
+            "Android" to "$primaryRoot/Android"
+        ).filter { File(it.second).exists() }
+    }
+
+    val canGoUp = browsePath != primaryRoot && File(browsePath).parentFile != null
+    val isCurrentSelected = browsePath in selectedPaths
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 600.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = MaterialShapes.Cookie7Sided.toShape(),
+                        color = if (isProtect) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isProtect) Icons.Rounded.Shield else Icons.Rounded.FolderOff,
+                                contentDescription = null,
+                                tint = if (isProtect) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isProtect) "Select to Protect" else "Select to Exclude",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Tap a folder to open, or toggle its icon",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+                    }
+                }
+
+                // Quick Jump Chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickFolders.forEach { (label, path) ->
+                        FilterChip(
+                            selected = browsePath == path,
+                            onClick = { browsePath = path },
+                            label = { Text(label, maxLines = 1) },
+                            shape = CircleShape
+                        )
+                    }
+                }
+
+                // Current folder header + Up navigation + Toggle this folder
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (canGoUp) {
+                            IconButton(
+                                onClick = {
+                                    File(browsePath).parent?.let { browsePath = it }
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up", modifier = Modifier.size(18.dp))
+                            }
+                        } else {
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = formatFriendlyPath(browsePath, primaryRoot),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            onClick = { onTogglePath(browsePath) },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    isProtect && isCurrentSelected -> "Protected"
+                                    isProtect -> "Protect Here"
+                                    isCurrentSelected -> "Excluded"
+                                    else -> "Exclude Here"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Directory listing
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ContainedLoadingIndicator()
+                    }
+                } else if (children.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "This folder is empty or restricted.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(min = 160.dp, max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        items(children, key = { it.absolutePath }) { file ->
+                            val isSelected = file.absolutePath in selectedPaths
+                            Surface(
+                                onClick = {
+                                    if (file.isDirectory) browsePath = file.absolutePath
+                                    else onTogglePath(file.absolutePath)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (file.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
+                                        contentDescription = null,
+                                        tint = if (file.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = file.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (file.isDirectory) FontWeight.Medium else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = { onTogglePath(file.absolutePath) },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isSelected) {
+                                                if (isProtect) Icons.Rounded.Shield else Icons.Rounded.FolderOff
+                                            } else {
+                                                Icons.Rounded.Add
+                                            },
+                                            contentDescription = if (isSelected) "Remove" else "Select",
+                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(onClick = onDismiss, shape = CircleShape) {
+                        Text("Done")
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class DuplicatePreviewKind {
+    IMAGE,
+    VIDEO,
+    APK,
+    NONE
+}
+
+private val PREVIEW_IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
+private val PREVIEW_VIDEO_EXTS = setOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v")
+
+private fun duplicatePreviewType(path: String): DuplicatePreviewKind {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    return when {
+        ext in PREVIEW_IMAGE_EXTS -> DuplicatePreviewKind.IMAGE
+        ext in PREVIEW_VIDEO_EXTS -> DuplicatePreviewKind.VIDEO
+        ext == "apk" -> DuplicatePreviewKind.APK
+        else -> DuplicatePreviewKind.NONE
+    }
+}
+
+@Composable
+private fun DuplicatePreviewThumb(
+    path: String,
+    previewKind: DuplicatePreviewKind,
+    sizeDp: Int = 58
+) {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.size(sizeDp.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            when (previewKind) {
+                DuplicatePreviewKind.IMAGE -> {
+                    AsyncImage(
+                        model = File(path),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(shape)
+                    )
+                }
+                DuplicatePreviewKind.VIDEO -> {
+                    AsyncImage(
+                        model = File(path),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(shape)
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Video",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                DuplicatePreviewKind.APK -> {
+                    AsyncImage(
+                        model = ApkIconRequest(path),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((sizeDp - 10).dp).clip(RoundedCornerShape(10.dp))
+                    )
+                }
+                DuplicatePreviewKind.NONE -> {
+                    val icon = when (ext) {
+                        "mp3", "m4a", "wav", "flac", "ogg", "opus", "aac" -> Icons.Rounded.AudioFile
+                        "zip", "7z", "rar", "tar", "gz", "xz", "bz2" -> Icons.Rounded.FolderZip
+                        "pdf", "doc", "docx", "txt", "md", "rtf", "csv", "xls", "xlsx" -> Icons.Rounded.Description
+                        "kt", "java", "py", "js", "ts", "json", "xml", "html", "css", "rs" -> Icons.Rounded.Code
+                        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+                    }
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
         }
