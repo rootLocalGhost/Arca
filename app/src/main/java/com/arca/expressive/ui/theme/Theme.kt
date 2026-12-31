@@ -1,8 +1,9 @@
 package com.arca.expressive.ui.theme
 
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Build
-import java.util.Locale
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -14,13 +15,31 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.arca.expressive.data.AppSettings
 import com.arca.expressive.data.BackgroundStyle
 import com.arca.expressive.data.FontScaleOption
+import java.util.Locale
+
+val LocalArcaLocaleResources = staticCompositionLocalOf<Resources?> { null }
+
+/**
+ * Reads a localized string using the active in-app language without overriding
+ * `LocalContext` (which would break Hilt ViewModel & Activity lookups).
+ */
+@Composable
+fun arcaString(@StringRes id: Int): String {
+    val localized = LocalArcaLocaleResources.current
+    return remember(localized, id) {
+        localized?.let { runCatching { it.getString(id) }.getOrNull() }
+    } ?: stringResource(id)
+}
 
 val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -90,18 +109,22 @@ fun ArcaTheme(
         fontScale = currentDensity.fontScale * fontScaleMultiplier
     )
 
-    val localizedContext = if (settings.appLanguage == "SYSTEM") {
-        context
-    } else {
-        val locale = Locale.forLanguageTag(settings.appLanguage)
-        val config = Configuration(context.resources.configuration).apply {
-            setLocale(locale)
+    val localizedResources = remember(settings.appLanguage, context) {
+        if (settings.appLanguage == "SYSTEM") {
+            null
+        } else {
+            runCatching {
+                val locale = Locale.forLanguageTag(settings.appLanguage)
+                val config = Configuration(context.resources.configuration).apply {
+                    setLocale(locale)
+                }
+                context.createConfigurationContext(config).resources
+            }.getOrNull()
         }
-        context.createConfigurationContext(config)
     }
 
     CompositionLocalProvider(
-        LocalContext provides localizedContext,
+        LocalArcaLocaleResources provides localizedResources,
         LocalDensity provides scaledDensity
     ) {
         MaterialExpressiveTheme(

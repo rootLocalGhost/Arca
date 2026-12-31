@@ -76,13 +76,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arca.expressive.BuildConfig
 import com.arca.expressive.R
+import com.arca.expressive.ui.theme.arcaString
 import com.arca.expressive.data.AppSettings
 import com.arca.expressive.data.ArchiveTapBehavior
 import com.arca.expressive.data.BackBehavior
@@ -128,24 +128,24 @@ private val ZIP_ENCODINGS = listOf(
 
 @Composable
 private fun SettingsCategory.localizedTitle(): String = when (this) {
-    SettingsCategory.HUB -> stringResource(R.string.settings_title)
-    SettingsCategory.GENERAL -> stringResource(R.string.settings_general_title)
-    SettingsCategory.APPEARANCE -> stringResource(R.string.settings_appearance_title)
-    SettingsCategory.FILE_LIST -> stringResource(R.string.settings_filelist_title)
-    SettingsCategory.ARCHIVE_ENGINE -> stringResource(R.string.settings_archive_title)
-    SettingsCategory.STRATA -> stringResource(R.string.settings_strata_title)
-    SettingsCategory.PRIVILEGED -> stringResource(R.string.settings_privileged_title)
+    SettingsCategory.HUB -> arcaString(R.string.settings_title)
+    SettingsCategory.GENERAL -> arcaString(R.string.settings_general_title)
+    SettingsCategory.APPEARANCE -> arcaString(R.string.settings_appearance_title)
+    SettingsCategory.FILE_LIST -> arcaString(R.string.settings_filelist_title)
+    SettingsCategory.ARCHIVE_ENGINE -> arcaString(R.string.settings_archive_title)
+    SettingsCategory.STRATA -> arcaString(R.string.settings_strata_title)
+    SettingsCategory.PRIVILEGED -> arcaString(R.string.settings_privileged_title)
 }
 
 @Composable
 private fun SettingsCategory.localizedSubtitle(): String = when (this) {
-    SettingsCategory.HUB -> stringResource(R.string.settings_subtitle)
-    SettingsCategory.GENERAL -> stringResource(R.string.settings_general_subtitle)
-    SettingsCategory.APPEARANCE -> stringResource(R.string.settings_appearance_subtitle)
-    SettingsCategory.FILE_LIST -> stringResource(R.string.settings_filelist_subtitle)
-    SettingsCategory.ARCHIVE_ENGINE -> stringResource(R.string.settings_archive_subtitle)
-    SettingsCategory.STRATA -> stringResource(R.string.settings_strata_subtitle)
-    SettingsCategory.PRIVILEGED -> stringResource(R.string.settings_privileged_subtitle)
+    SettingsCategory.HUB -> arcaString(R.string.settings_subtitle)
+    SettingsCategory.GENERAL -> arcaString(R.string.settings_general_subtitle)
+    SettingsCategory.APPEARANCE -> arcaString(R.string.settings_appearance_subtitle)
+    SettingsCategory.FILE_LIST -> arcaString(R.string.settings_filelist_subtitle)
+    SettingsCategory.ARCHIVE_ENGINE -> arcaString(R.string.settings_archive_subtitle)
+    SettingsCategory.STRATA -> arcaString(R.string.settings_strata_subtitle)
+    SettingsCategory.PRIVILEGED -> arcaString(R.string.settings_privileged_subtitle)
 }
 
 @Composable
@@ -257,7 +257,7 @@ fun SettingsHubScreen(
                             )
                         }
                         item {
-                            SettingsSectionHeader(stringResource(R.string.settings_categories))
+                            SettingsSectionHeader(arcaString(R.string.settings_categories))
                             Spacer(Modifier.height(8.dp))
                             val cats = listOf(
                                 Triple(SettingsCategory.GENERAL, Icons.Rounded.Tune, MaterialShapes.Cookie7Sided.toShape()),
@@ -290,7 +290,7 @@ fun SettingsHubScreen(
                             }
                         }
                         item {
-                            SettingsSectionHeader(stringResource(R.string.settings_about))
+                            SettingsSectionHeader(arcaString(R.string.settings_about))
                             Spacer(Modifier.height(8.dp))
                             SegmentedListItem(
                                 onClick = { showChangelog = true },
@@ -310,7 +310,7 @@ fun SettingsHubScreen(
                                     )
                                 },
                                 supportingContent = { Text("View changes in v${BuildConfig.VERSION_NAME} and past releases") },
-                                content = { Text(stringResource(R.string.settings_changelog_title), fontWeight = FontWeight.SemiBold) }
+                                content = { Text(arcaString(R.string.settings_changelog_title), fontWeight = FontWeight.SemiBold) }
                             )
                         }
                     }
@@ -897,10 +897,10 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
             SettingsSectionHeader("Language, Toolbar & Background")
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 val bgCount = if (settings.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE) 4 else 3
-                SegmentedOptionBlock(index = 0, count = bgCount, title = stringResource(R.string.settings_language)) {
+                SegmentedOptionBlock(index = 0, count = bgCount, title = arcaString(R.string.settings_language)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         listOf(
-                            stringResource(R.string.settings_language_system) to "SYSTEM",
+                            arcaString(R.string.settings_language_system) to "SYSTEM",
                             "English" to "en",
                             "বাংলা" to "bn"
                         ).forEach { (label, code) ->
