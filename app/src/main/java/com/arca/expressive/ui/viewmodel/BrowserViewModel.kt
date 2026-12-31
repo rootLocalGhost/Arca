@@ -99,6 +99,8 @@ class BrowserViewModel @Inject constructor(
 
     val operationState: StateFlow<ActiveOperationState> = ArchiveOperationService.operationState
 
+    val searchIndexStats = searchIndexStore.stats
+
     val shizukuStatus = storageRepository.shizukuBackend.status
 
     private val defaultRoot = Environment.getExternalStorageDirectory().absolutePath

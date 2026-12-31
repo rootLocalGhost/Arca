@@ -60,7 +60,10 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SubdirectoryArrowLeft
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -122,7 +125,9 @@ fun BrowserScreen(
     val activePaneIdx by viewModel.activePaneIndex.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val opState by viewModel.operationState.collectAsStateWithLifecycle()
+    val indexStats by viewModel.searchIndexStats.collectAsStateWithLifecycle()
     val clipboard by viewModel.clipboard.collectAsStateWithLifecycle()
+    var showOpMenu by remember { mutableStateOf(false) }
     val statusPill by viewModel.statusPill.collectAsStateWithLifecycle()
     val isPullRefreshing by viewModel.isPullRefreshing.collectAsStateWithLifecycle()
 
@@ -215,19 +220,107 @@ fun BrowserScreen(
                         }
                     },
                     actions = {
-                        if (isAtInternalRoot) {
-                            val titleTint = when (settings.toolbarTintMode) {
-                                com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.onPrimary
-                                com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.onPrimaryContainer
-                                com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.primary
+                        val titleTint = when (settings.toolbarTintMode) {
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.onPrimary
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.onPrimaryContainer
+                            com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.primary
+                        }
+                        when {
+                            opState.isRunning -> {
+                                val pct = (opState.progressFraction.coerceIn(0f, 1f) * 100f).toInt()
+                                Box(modifier = Modifier.padding(end = 12.dp)) {
+                                    Surface(
+                                        onClick = { showOpMenu = true },
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (opState.progressFraction > 0f && opState.progressFraction < 1f) {
+                                                CircularProgressIndicator(
+                                                    progress = { opState.progressFraction.coerceIn(0f, 1f) },
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            } else {
+                                                CircularProgressIndicator(
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                            Text(
+                                                text = if (opState.isPaused) "Paused" else if (pct > 0) "$pct%" else "Working",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showOpMenu,
+                                        onDismissRequest = { showOpMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(opState.title.ifBlank { "Operation in progress" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            onClick = {},
+                                            enabled = false
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(if (opState.isPaused) "Resume" else "Pause") },
+                                            onClick = {
+                                                showOpMenu = false
+                                                viewModel.toggleOperationPause()
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Cancel", color = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                showOpMenu = false
+                                                viewModel.cancelOperation()
+                                            }
+                                        )
+                                    }
+                                }
                             }
-                            Text(
-                                text = "Arca",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = titleTint,
-                                modifier = Modifier.padding(end = 16.dp)
-                            )
+                            indexStats.isIndexing -> {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.padding(end = 12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "Indexing",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                            isAtInternalRoot -> {
+                                Text(
+                                    text = "Arca",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = titleTint,
+                                    modifier = Modifier.padding(end = 16.dp)
+                                )
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -488,7 +581,7 @@ fun BrowserScreen(
 
             // Custom Zero-Footprint Dynamic Notification & Progress Capsule (Never shifts layout)
             ArcaDynamicCapsule(
-                operationState = opState,
+                operationState = com.arca.expressive.service.ActiveOperationState(),
                 statusEvent = statusPill,
                 onTogglePause = { viewModel.toggleOperationPause() },
                 onCancelOperation = { viewModel.cancelOperation() },
