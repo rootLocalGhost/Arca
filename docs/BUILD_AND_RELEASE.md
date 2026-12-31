@@ -12,7 +12,7 @@
 
 ---
 
-## 2. Local Development Builds
+## 2. Local Builds
 
 ### Full Build (Rust + Kotlin)
 
@@ -20,11 +20,9 @@
 ./gradlew assembleDebug
 ```
 
-`app/build.gradle.kts` automatically invokes `cargoBuildRelease` (`cargo ndk -t arm64-v8a -t x86_64 --platform 29 -o app/src/main/jniLibs build --release`) with 16 KB ELF page alignment (`-Wl,-z,max-page-size=16384`) before `preBuild`.
+`app/build.gradle.kts` runs `cargoBuildRelease` (`cargo ndk -t arm64-v8a -t x86_64 --platform 29 -o app/src/main/jniLibs build --release`) with 16 KB ELF page alignment (`-Wl,-z,max-page-size=16384`) before `preBuild`.
 
-### Fast Kotlin-Only Build (Using Prebuilt `jniLibs`)
-
-If `app/src/main/jniLibs/` already contains up-to-date `.so` binaries and you only modified Kotlin/Compose code:
+### Kotlin-Only Build (Prebuilt `jniLibs`)
 
 ```bash
 SKIP_CARGO_BUILD=true ./gradlew assembleDebug
@@ -32,28 +30,20 @@ SKIP_CARGO_BUILD=true ./gradlew assembleDebug
 ./gradlew assembleDebug -PbuildRust=false
 ```
 
-### Tests & Linting
+### Tests & Lint
 
 ```bash
-# Rust unit tests
 cargo test --manifest-path rust-core/Cargo.toml
-
-# Android unit tests
+./gradlew verifyVersionSync
 ./gradlew testDebugUnitTest
-
-# Android Lint
 ./gradlew lintDebug
 ```
 
 ---
 
-## 3. Release Builds & Signing
+## 3. Release Signing
 
 Release builds enable R8 minification and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`).
-
-### Local Signing
-
-Create a gitignored `keystore.properties` or pass Gradle/environment properties:
 
 ```bash
 ./gradlew assembleRelease \
@@ -63,23 +53,19 @@ Create a gitignored `keystore.properties` or pass Gradle/environment properties:
   -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 ```
 
-### CI/CD Signing Environment Variables
+---
 
-The GitHub Actions release workflow (`.github/workflows/release.yml`) triggers on `v*` tags and expects:
+## 4. CI/CD Workflows
+
+Both `.github/workflows/ci.yml` and `.github/workflows/release.yml` trigger **only on `v*` tag pushes** or manual `workflow_dispatch` runs (they do not run on every commit to `main`).
+
+Release signing uses these repository secrets:
 
 | Secret | Description |
 | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `.jks` / `.keystore` file (decoded to a temporary file and deleted after signing) |
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded `.jks` / `.keystore` file |
 | `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
 | `ANDROID_KEY_ALIAS` | Signing key alias |
 | `ANDROID_KEY_PASSWORD` | Key password |
 
-If `ANDROID_KEYSTORE_BASE64` is not configured, the release workflow skips signing and produces an unsigned release APK alongside `SHA256SUMS.txt`.
-
----
-
-## 4. Orion Store & F-Droid / Open-Source Packaging
-
-- Fastlane metadata lives under `fastlane/metadata/android/en-US/` (`title.txt`, `short_description.txt`, `full_description.txt`, and `changelogs/<versionCode>.txt`).
-- `dependenciesInfo.includeInApk = false` and `dependenciesInfo.includeInBundle = false` are configured in `app/build.gradle.kts` for clean, reproducible APKs.
-- Each GitHub Release publishes the APK(s) and `SHA256SUMS.txt` for verification.
+If `ANDROID_KEYSTORE_BASE64` is absent, the workflow produces an unsigned release APK and `SHA256SUMS.txt`. `dependenciesInfo` is disabled (`includeInApk = false`, `includeInBundle = false`) for clean, reproducible APKs.
