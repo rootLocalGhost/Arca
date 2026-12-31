@@ -5,6 +5,14 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-31
+
+### Added
+- **ZArchiver-Parity Settings (Smart Defaults)**: Added complete parity across **General**, **Appearance**, **Archive Engine**, and **Privileged Access** (skipping Plugins): External Archive Opening Action (wired in `MainActivity`), File Opening Action, Interactive Paste, Use a Folder to Store Archives / default archive folder, Language selector, Toolbar Color, Background style & custom image path, File Icon Theme, Font Size, Favorites Panel, Semi-Transparent FAB, Fast Scrolling, 7z Compression Method (`LZMA2`/`LZMA`/`PPMD`/`BZIP2`/`DEFLATE`/`COPY`), 7z Solid Mode, Force Allow All Compression Levels, Combine Operations by Pipe, Root Access Type (`Auto`/`Shizuku`/`Su`/`None`), Privileged File Operations toggle, and Fix SELinux Context toggle.
+
+### Fixed
+- **SearchIndexStore Exhaustive Branch**: Added the missing `SearchFileType.CODE` branch in `SearchIndexStore.buildFileTypeClause()` and separated code extensions cleanly from `DOCUMENTS`.
+
 ## [2.6.0] - 2026-12-31
 
 ### Added
