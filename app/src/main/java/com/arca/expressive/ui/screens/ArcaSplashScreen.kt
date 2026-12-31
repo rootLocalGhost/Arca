@@ -29,12 +29,17 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ArcaSplashScreen(
+    animationsEnabled: Boolean = true,
     onSplashFinished: () -> Unit
 ) {
-    val logoScale = remember { Animatable(0.76f) }
-    val textAlpha = remember { Animatable(0f) }
+    val logoScale = remember { Animatable(if (animationsEnabled) 0.76f else 1f) }
+    val textAlpha = remember { Animatable(if (animationsEnabled) 0f else 1f) }
 
     LaunchedEffect(Unit) {
+        if (!animationsEnabled) {
+            onSplashFinished()
+            return@LaunchedEffect
+        }
         coroutineScope {
             launch {
                 logoScale.animateTo(

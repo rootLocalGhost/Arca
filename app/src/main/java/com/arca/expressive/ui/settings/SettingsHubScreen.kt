@@ -30,10 +30,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.rounded.ViewList
@@ -69,7 +72,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arca.expressive.BuildConfig
 import com.arca.expressive.data.AppSettings
@@ -93,6 +98,7 @@ private enum class SettingsCategory(val title: String, val subtitle: String) {
     APPEARANCE("Appearance", "Material 3 Expressive colors, contrast, navigation"),
     FILE_LIST("File List", "Sorting, hidden files, metadata columns"),
     ARCHIVE_ENGINE("Archive Engine", "Rust threads, I/O buffers, ZIP encodings"),
+    STRATA("Strata & Safeguards", "Protected paths, scan exclusions & stale age"),
     PRIVILEGED("Privileged Access", "Shizuku Android/data bridge & Root")
 }
 
@@ -165,7 +171,7 @@ fun SettingsHubScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                                 ) {
-                                    ArcaDynamicLogo(size = 60.dp)
+                                    ArcaDynamicLogo(size = 60.dp, animating = settings.animationsEnabled)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -221,6 +227,7 @@ fun SettingsHubScreen(
                                 Triple(SettingsCategory.APPEARANCE, Icons.Rounded.Palette, MaterialShapes.Clover4Leaf.toShape()),
                                 Triple(SettingsCategory.FILE_LIST, Icons.AutoMirrored.Rounded.ViewList, MaterialShapes.SoftBurst.toShape()),
                                 Triple(SettingsCategory.ARCHIVE_ENGINE, Icons.Rounded.Speed, MaterialShapes.Sunny.toShape()),
+                                Triple(SettingsCategory.STRATA, Icons.Rounded.Shield, MaterialShapes.Cookie6Sided.toShape()),
                                 Triple(SettingsCategory.PRIVILEGED, Icons.Rounded.Security, MaterialShapes.Arch.toShape())
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -280,6 +287,7 @@ fun SettingsHubScreen(
                     SettingsCategory.APPEARANCE -> item { AppearanceSettingsSection(settings) { viewModel.updateSettings(it) } }
                     SettingsCategory.FILE_LIST -> item { FileListSettingsSection(settings, shizukuStatus) { viewModel.updateSettings(it) } }
                     SettingsCategory.ARCHIVE_ENGINE -> item { ArchiveEngineSettingsSection(settings) { viewModel.updateSettings(it) } }
+                    SettingsCategory.STRATA -> item { StrataSafeguardsSettingsSection(settings) { viewModel.updateSettings(it) } }
                     SettingsCategory.PRIVILEGED -> item {
                         PrivilegedSettingsSection(
                             settings = settings,
@@ -607,7 +615,10 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
         SettingsGroupCard(title = "Workspace & Navigation") {
             SegmentedSwitchGroup(
                 items = listOf(
-                    SwitchEntry("Bottom floating navigation pill", "Quick Jump, Search & Create bar", settings.bottomNavigationPill) { v ->
+                    SwitchEntry("Animations & transitions", "Spring motion, logo animation & tab fades (off = instant)", settings.animationsEnabled) { v ->
+                        onUpdate { it.copy(animationsEnabled = v) }
+                    },
+                    SwitchEntry("Bottom floating navigation pill", "Super, Search & Create bar", settings.bottomNavigationPill) { v ->
                         onUpdate { it.copy(bottomNavigationPill = v) }
                     },
                     SwitchEntry("Two-tab dual pane layout", "Side-by-side or swipeable tabs", settings.twoTabLayout) { v ->
@@ -795,6 +806,158 @@ private fun SliderHeader(title: String, badge: String) {
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StrataSafeguardsSettingsSection(
+    settings: AppSettings,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit
+) {
+    var protectedInput by remember { mutableStateOf("") }
+    var excludedInput by remember { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SettingsGroupCard(
+            title = "Strata & Safeguards",
+            subtitle = "Recycle Bin routing is enabled by default for cleanup & duplicate actions"
+        ) {
+            Text("Old & Unused Files Threshold", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(30, 60, 90, 180).forEach { days ->
+                    FilterChip(
+                        selected = settings.staleFileDaysThreshold == days,
+                        onClick = { onUpdate { it.copy(staleFileDaysThreshold = days) } },
+                        label = { Text("$days days") }
+                    )
+                }
+            }
+        }
+
+        SettingsGroupCard(
+            title = "Protected Paths",
+            subtitle = "Never auto-selected in Strata Reclaim or Duplicate Keep-Selection helpers"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = protectedInput,
+                    onValueChange = { protectedInput = it },
+                    label = { Text("Folder or file path") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        val path = protectedInput.trim()
+                        if (path.isNotEmpty()) {
+                            onUpdate { it.copy(protectedPaths = it.protectedPaths + path) }
+                            protectedInput = ""
+                        }
+                    },
+                    enabled = protectedInput.isNotBlank(),
+                    shape = CircleShape
+                ) { Text("Add") }
+            }
+
+            if (settings.protectedPaths.isEmpty()) {
+                Text(
+                    text = "No custom protected paths. Built-in media/doc folders (DCIM, Pictures, Documents, Music, Movies) are always protected.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val sorted = settings.protectedPaths.sorted()
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    sorted.forEachIndexed { idx, path ->
+                        SegmentedListItem(
+                            onClick = {},
+                            shapes = ListItemDefaults.segmentedShapes(idx, sorted.size),
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            leadingContent = {
+                                Icon(Icons.Rounded.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { onUpdate { it.copy(protectedPaths = it.protectedPaths - path) } }
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove protected path")
+                                }
+                            },
+                            supportingContent = { Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            content = { Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.Medium, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingsGroupCard(
+            title = "Excluded Scan Paths",
+            subtitle = "Skipped completely during Strata storage analysis, cleanup, and duplicate scans"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = excludedInput,
+                    onValueChange = { excludedInput = it },
+                    label = { Text("Folder or file path") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        val path = excludedInput.trim()
+                        if (path.isNotEmpty()) {
+                            onUpdate { it.copy(excludedScanPaths = it.excludedScanPaths + path) }
+                            excludedInput = ""
+                        }
+                    },
+                    enabled = excludedInput.isNotBlank(),
+                    shape = CircleShape
+                ) { Text("Add") }
+            }
+
+            if (settings.excludedScanPaths.isEmpty()) {
+                Text(
+                    text = "No custom scan exclusions configured.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val sorted = settings.excludedScanPaths.sorted()
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    sorted.forEachIndexed { idx, path ->
+                        SegmentedListItem(
+                            onClick = {},
+                            shapes = ListItemDefaults.segmentedShapes(idx, sorted.size),
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            leadingContent = {
+                                Icon(Icons.Rounded.FolderOff, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = { onUpdate { it.copy(excludedScanPaths = it.excludedScanPaths - path) } }
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Remove excluded path")
+                                }
+                            },
+                            supportingContent = { Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            content = { Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.Medium, maxLines = 1) }
+                        )
+                    }
+                }
+            }
         }
     }
 }

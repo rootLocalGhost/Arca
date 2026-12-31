@@ -48,6 +48,7 @@ data class AppSettings(
     val listDensity: ListDensity = ListDensity.COMFORTABLE,
     val showThumbnails: Boolean = true,
     val showApkIcons: Boolean = true,
+    val animationsEnabled: Boolean = true,
 
     // File List
     val defaultSortField: SortField = SortField.NAME,
@@ -82,6 +83,11 @@ data class AppSettings(
 
     // Bookmarks
     val pinnedBookmarks: Set<String> = emptySet(),
+
+    // Strata & Safeguards
+    val protectedPaths: Set<String> = emptySet(),
+    val excludedScanPaths: Set<String> = emptySet(),
+    val staleFileDaysThreshold: Int = 90,
 
     // App Version Tracking (for in-app What's New sheet)
     val lastSeenVersionCode: Int = 0
@@ -136,7 +142,11 @@ class SettingsRepository @Inject constructor(
         val TWO_TAB_LAYOUT = booleanPreferencesKey("two_tab_layout")
         val SEARCH_BAR_POS = stringPreferencesKey("search_bar_pos")
         val BOOKMARKS = stringSetPreferencesKey("bookmarks")
+        val PROTECTED_PATHS = stringSetPreferencesKey("protected_paths")
+        val EXCLUDED_SCAN_PATHS = stringSetPreferencesKey("excluded_scan_paths")
+        val STALE_FILE_DAYS_THRESHOLD = intPreferencesKey("stale_file_days_threshold")
         val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
+        val ANIMATIONS_ENABLED = booleanPreferencesKey("animations_enabled")
     }
 
     private fun decodeSettings(prefs: Preferences): AppSettings = AppSettings(
@@ -157,6 +167,7 @@ class SettingsRepository @Inject constructor(
         listDensity = prefs[Keys.LIST_DENSITY]?.let { runCatching { ListDensity.valueOf(it) }.getOrNull() } ?: ListDensity.COMFORTABLE,
         showThumbnails = prefs[Keys.SHOW_THUMBNAILS] ?: true,
         showApkIcons = prefs[Keys.SHOW_APK_ICONS] ?: true,
+        animationsEnabled = prefs[Keys.ANIMATIONS_ENABLED] ?: true,
 
         defaultSortField = prefs[Keys.SORT_FIELD]?.let { runCatching { SortField.valueOf(it) }.getOrNull() } ?: SortField.NAME,
         sortAscending = prefs[Keys.SORT_ASC] ?: true,
@@ -184,6 +195,9 @@ class SettingsRepository @Inject constructor(
         twoTabLayout = prefs[Keys.TWO_TAB_LAYOUT] ?: false,
         searchBarPosition = prefs[Keys.SEARCH_BAR_POS]?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() } ?: SearchBarPosition.TOP,
         pinnedBookmarks = prefs[Keys.BOOKMARKS] ?: emptySet(),
+        protectedPaths = prefs[Keys.PROTECTED_PATHS] ?: emptySet(),
+        excludedScanPaths = prefs[Keys.EXCLUDED_SCAN_PATHS] ?: emptySet(),
+        staleFileDaysThreshold = (prefs[Keys.STALE_FILE_DAYS_THRESHOLD] ?: 90).coerceIn(1, 3650),
         lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0
     )
 
@@ -209,6 +223,7 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.LIST_DENSITY] = updated.listDensity.name
             prefs[Keys.SHOW_THUMBNAILS] = updated.showThumbnails
             prefs[Keys.SHOW_APK_ICONS] = updated.showApkIcons
+            prefs[Keys.ANIMATIONS_ENABLED] = updated.animationsEnabled
             prefs[Keys.SORT_FIELD] = updated.defaultSortField.name
             prefs[Keys.SORT_ASC] = updated.sortAscending
             prefs[Keys.FOLDERS_FIRST] = updated.foldersFirst
@@ -233,6 +248,9 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.TWO_TAB_LAYOUT] = updated.twoTabLayout
             prefs[Keys.SEARCH_BAR_POS] = updated.searchBarPosition.name
             prefs[Keys.BOOKMARKS] = updated.pinnedBookmarks
+            prefs[Keys.PROTECTED_PATHS] = updated.protectedPaths
+            prefs[Keys.EXCLUDED_SCAN_PATHS] = updated.excludedScanPaths
+            prefs[Keys.STALE_FILE_DAYS_THRESHOLD] = updated.staleFileDaysThreshold.coerceIn(1, 3650)
             prefs[Keys.LAST_SEEN_VERSION_CODE] = updated.lastSeenVersionCode
         }
     }
@@ -242,5 +260,48 @@ class SettingsRepository @Inject constructor(
             val next = if (path in cur.pinnedBookmarks) cur.pinnedBookmarks - path else cur.pinnedBookmarks + path
             cur.copy(pinnedBookmarks = next)
         }
+    }
+
+    suspend fun addProtectedPath(path: String) {
+        val normalized = path.trim()
+        if (normalized.isEmpty()) return
+        update { cur -> cur.copy(protectedPaths = cur.protectedPaths + normalized) }
+    }
+
+    suspend fun removeProtectedPath(path: String) {
+        update { cur -> cur.copy(protectedPaths = cur.protectedPaths - path) }
+    }
+
+    suspend fun toggleProtectedPath(path: String) {
+        val normalized = path.trim()
+        if (normalized.isEmpty()) return
+        update { cur ->
+            val next = if (normalized in cur.protectedPaths) cur.protectedPaths - normalized else cur.protectedPaths + normalized
+            cur.copy(protectedPaths = next)
+        }
+    }
+
+    suspend fun addExcludedScanPath(path: String) {
+        val normalized = path.trim()
+        if (normalized.isEmpty()) return
+        update { cur -> cur.copy(excludedScanPaths = cur.excludedScanPaths + normalized) }
+    }
+
+    suspend fun removeExcludedScanPath(path: String) {
+        update { cur -> cur.copy(excludedScanPaths = cur.excludedScanPaths - path) }
+    }
+
+    suspend fun toggleExcludedScanPath(path: String) {
+        val normalized = path.trim()
+        if (normalized.isEmpty()) return
+        update { cur ->
+            val next = if (normalized in cur.excludedScanPaths) cur.excludedScanPaths - normalized else cur.excludedScanPaths + normalized
+            cur.copy(excludedScanPaths = next)
+        }
+    }
+
+    suspend fun setStaleFileDaysThreshold(days: Int) {
+        val clamped = days.coerceIn(1, 3650)
+        update { cur -> cur.copy(staleFileDaysThreshold = clamped) }
     }
 }
