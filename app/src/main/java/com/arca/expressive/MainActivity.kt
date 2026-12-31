@@ -47,6 +47,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arca.expressive.storage.BackendKind
 import com.arca.expressive.storage.StorageNode
+import com.arca.expressive.strata.PathProtectionPolicy
 import com.arca.expressive.ui.browser.BrowserScreen
 import com.arca.expressive.ui.model.ActiveSheet
 import com.arca.expressive.ui.model.AppRoute
@@ -67,6 +68,7 @@ import com.arca.expressive.ui.sheets.QuickJumpSheet
 import com.arca.expressive.ui.sheets.StorageSwitcherSheet
 import com.arca.expressive.ui.screens.ArcaSplashScreen
 import com.arca.expressive.ui.screens.TrashScreen
+import com.arca.expressive.ui.strata.StrataScreen
 import com.arca.expressive.ui.theme.ArcaTheme
 import com.arca.expressive.ui.viewers.AudioPlayerScreen
 import com.arca.expressive.ui.viewers.CodeEditorScreen
@@ -74,7 +76,6 @@ import com.arca.expressive.ui.viewers.DocxViewerScreen
 import com.arca.expressive.ui.viewers.HtmlViewerScreen
 import com.arca.expressive.ui.viewers.ImageViewerScreen
 import com.arca.expressive.ui.viewers.PdfViewerScreen
-import com.arca.expressive.ui.viewers.StorageAnalyzerScreen
 import com.arca.expressive.ui.viewers.VideoPlayerScreen
 import com.arca.expressive.ui.viewmodel.BrowserViewModel
 import com.arca.expressive.ui.viewmodel.SettingsViewModel
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (showSplash) {
                         ArcaSplashScreen(
+                            animationsEnabled = settings.animationsEnabled,
                             onSplashFinished = { showSplash = false }
                         )
                     } else if (!hasStoragePermission) {
@@ -289,28 +291,37 @@ private fun MainAppHost(
             )
         }
         AppRoute.STORAGE_ANALYZER -> {
-            val analysis by browserViewModel.analysisResult.collectAsStateWithLifecycle()
-            val duplicates by browserViewModel.duplicateGroups.collectAsStateWithLifecycle()
-            val cleanerResult by browserViewModel.cleanerResult.collectAsStateWithLifecycle()
-            val isAnalyzing by browserViewModel.isAnalyzing.collectAsStateWithLifecycle()
-            val isScanningCleaner by browserViewModel.isScanningCleaner.collectAsStateWithLifecycle()
-            val currentPath = panes.getOrNull(activePaneIdx)?.currentPath
-                ?: Environment.getExternalStorageDirectory().absolutePath
-            StorageAnalyzerScreen(
-                rootPath = currentPath,
+            val exploreStack by browserViewModel.strataExploreStack.collectAsStateWithLifecycle()
+            val analysis by browserViewModel.strataAnalysis.collectAsStateWithLifecycle()
+            val reclaimResult by browserViewModel.strataReclaimResult.collectAsStateWithLifecycle()
+            val duplicates by browserViewModel.strataDuplicates.collectAsStateWithLifecycle()
+            val isExploring by browserViewModel.isStrataExploring.collectAsStateWithLifecycle()
+            val isScanningReclaim by browserViewModel.isStrataScanningReclaim.collectAsStateWithLifecycle()
+            val isScanningDuplicates by browserViewModel.isStrataScanningDuplicates.collectAsStateWithLifecycle()
+            val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
+            StrataScreen(
+                primaryRoot = primaryRoot,
+                exploreStack = exploreStack,
                 analysis = analysis,
+                reclaimResult = reclaimResult,
                 duplicates = duplicates,
-                cleanerResult = cleanerResult,
-                isAnalyzing = isAnalyzing,
-                isScanningCleaner = isScanningCleaner,
-                onRefreshAnalysis = { browserViewModel.runStorageAnalysis(currentPath) },
-                onScanDuplicates = { browserViewModel.runDuplicateScan(currentPath) },
-                onRefreshCleaner = { browserViewModel.runCleanerScan(currentPath) },
-                onDeleteDuplicates = { browserViewModel.deleteDuplicateFiles(it) },
-                onCleanItems = { paths, clearCache ->
-                    browserViewModel.cleanItems(paths, clearCache, currentPath)
-                },
-                onNavigateToFolder = { path ->
+                isExploring = isExploring,
+                isScanningReclaim = isScanningReclaim,
+                isScanningDuplicates = isScanningDuplicates,
+                protectedPaths = settings.protectedPaths,
+                excludedScanPaths = settings.excludedScanPaths,
+                staleDaysThreshold = settings.staleFileDaysThreshold,
+                onExploreDrillDown = { path -> browserViewModel.exploreStrataPath(path, pushToStack = true) },
+                onExplorePopTo = { index -> browserViewModel.popStrataExploreTo(index) },
+                onExplorePop = { browserViewModel.popStrataExplorePath() },
+                onRefreshExplore = { path -> browserViewModel.exploreStrataPath(path, pushToStack = false) },
+                onScanReclaim = { path -> browserViewModel.runStrataReclaimScan(path) },
+                onScanDuplicates = { path -> browserViewModel.runStrataDuplicateScan(path) },
+                onChangeStaleDays = { days, path -> browserViewModel.updateStrataStaleDays(days, path) },
+                onExecuteDeletePlan = { plan, path -> browserViewModel.executeStrataDeletePlan(plan, path) },
+                onToggleProtectPath = { path -> browserViewModel.toggleProtectedPath(path) },
+                onToggleExcludePath = { path -> browserViewModel.toggleExcludedScanPath(path) },
+                onOpenInBrowser = { path ->
                     browserViewModel.navigateToPath(path, null, activePaneIdx)
                     browserViewModel.navigateToRoute(AppRoute.BROWSER)
                 },
@@ -398,6 +409,7 @@ private fun MainAppHost(
 
     when (val s = sheet) {
         is ActiveSheet.FolderActions -> {
+            val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
             FolderActionSheet(
                 node = s.node,
                 isBookmarked = s.node.path in settings.pinnedBookmarks,
@@ -416,7 +428,12 @@ private fun MainAppHost(
                 onDelete = { browserViewModel.deleteSingleNode(s.node) },
                 onRename = { browserViewModel.openRenamePrompt(s.node) },
                 onInfo = { browserViewModel.openFileInfoSheet(s.node) },
-                onToggleFavorite = { browserViewModel.toggleBookmark(s.node.path) }
+                onToggleFavorite = { browserViewModel.toggleBookmark(s.node.path) },
+                isProtectedPath = s.node.path in settings.protectedPaths ||
+                    PathProtectionPolicy.isProtected(s.node.path, settings.protectedPaths, primaryRoot),
+                isExcludedPath = s.node.path in settings.excludedScanPaths,
+                onToggleProtectPath = { path -> browserViewModel.toggleProtectedPath(path) },
+                onToggleExcludePath = { path -> browserViewModel.toggleExcludedScanPath(path) }
             )
         }
         is ActiveSheet.ApkActions -> {
@@ -487,6 +504,7 @@ private fun MainAppHost(
             )
         }
         is ActiveSheet.FileActions -> {
+            val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
             FileActionSheet(
                 node = s.node,
                 isBookmarked = s.node.path in settings.pinnedBookmarks,
@@ -521,7 +539,12 @@ private fun MainAppHost(
                     browserViewModel.dismissSheet()
                     browserViewModel.shareNode(s.node)
                 },
-                onToggleFavorite = { browserViewModel.toggleBookmark(s.node.path) }
+                onToggleFavorite = { browserViewModel.toggleBookmark(s.node.path) },
+                isProtectedPath = s.node.path in settings.protectedPaths ||
+                    PathProtectionPolicy.isProtected(s.node.path, settings.protectedPaths, primaryRoot),
+                isExcludedPath = s.node.path in settings.excludedScanPaths,
+                onToggleProtectPath = { path -> browserViewModel.toggleProtectedPath(path) },
+                onToggleExcludePath = { path -> browserViewModel.toggleExcludedScanPath(path) }
             )
         }
         is ActiveSheet.ArchiveActions -> {
@@ -629,7 +652,7 @@ private fun MainAppHost(
                 onToggleBookmark = { path -> browserViewModel.toggleBookmark(path) },
                 onClearRecentPaths = { browserViewModel.clearRecentPaths() },
                 onOpenTrash = { browserViewModel.openTrash() },
-                onOpenAnalyzer = { browserViewModel.openStorageAnalyzer(activePaneIdx) },
+                onOpenAnalyzer = { browserViewModel.openStrata(activePaneIdx) },
                 onOpenSettings = { browserViewModel.navigateToRoute(AppRoute.SETTINGS) },
                 onDismiss = { browserViewModel.dismissSheet() }
             )

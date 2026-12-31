@@ -130,7 +130,8 @@ fun BrowserScreen(
     val isTwoTab = settings.twoTabLayout
     val isDualPane = isTwoTab && currentWindowAdaptiveInfoV2().windowSizeClass.isWidthAtLeastBreakpoint(600)
 
-    var searchActive by remember { mutableStateOf(false) }
+    var searchActiveByPane by remember { mutableStateOf(mapOf(0 to false, 1 to false)) }
+    val searchActive = searchActiveByPane[activePaneIdx] == true
     var newItemDialogType by remember { mutableStateOf<String?>(null) } // "FOLDER" or "FILE"
     var newItemName by remember { mutableStateOf("") }
     var confirmExitDialog by remember { mutableStateOf(false) }
@@ -151,10 +152,13 @@ fun BrowserScreen(
         }
     }
 
-    // Auto-close search when navigating to a new folder
-    LaunchedEffect(activePane.currentPath, activePane.archiveContext?.internalPrefix) {
-        if (searchActive && activePane.searchQuery.isEmpty()) {
-            searchActive = false
+    // Auto-close search when navigating to a new folder on the active pane
+    LaunchedEffect(activePaneIdx, activePane.currentPath, activePane.archiveContext?.internalPrefix) {
+        if (searchActiveByPane[activePaneIdx] == true &&
+            activePane.searchQuery.isEmpty() &&
+            activePane.searchFileType == SearchFileType.ALL
+        ) {
+            searchActiveByPane = searchActiveByPane + (activePaneIdx to false)
         }
     }
 
@@ -162,7 +166,7 @@ fun BrowserScreen(
         when {
             activePane.hasSelection -> viewModel.clearSelection(activePaneIdx)
             searchActive -> {
-                searchActive = false
+                searchActiveByPane = searchActiveByPane + (activePaneIdx to false)
                 viewModel.clearSearch(activePaneIdx)
             }
             viewModel.navigateUp(activePaneIdx) -> Unit
@@ -235,12 +239,16 @@ fun BrowserScreen(
                     onPathCopied = { msg -> viewModel.showMessage(msg, StatusPillIcon.CHECK) }
                 )
 
-                AnimatedVisibility(visible = searchActive || activePane.searchFileType != SearchFileType.ALL) {
+                AnimatedVisibility(
+                    visible = searchActive || activePane.searchFileType != SearchFileType.ALL || activePane.searchQuery.isNotBlank()
+                ) {
                     SearchFilterStrip(
                         selectedType = activePane.searchFileType,
                         recursive = activePane.searchRecursive,
+                        searchInArchives = activePane.searchInArchives,
                         onSelectType = { viewModel.updateSearchFileType(it, activePaneIdx) },
-                        onToggleRecursive = { viewModel.toggleSearchRecursive(activePaneIdx) }
+                        onToggleRecursive = { viewModel.toggleSearchRecursive(activePaneIdx) },
+                        onToggleSearchInArchives = { viewModel.toggleSearchInArchives(activePaneIdx) }
                     )
                 }
             }
@@ -566,10 +574,13 @@ fun BrowserScreen(
                             matchCount = activePane.items.size,
                             onNavigateUp = { viewModel.navigateUp(activePaneIdx) },
                             onOpenQuickJump = { viewModel.openQuickJump() },
-                            onOpenSearch = { searchActive = true },
+                            onOpenSearch = {
+                                searchActiveByPane = searchActiveByPane + (activePaneIdx to true)
+                                viewModel.activateSearch(activePaneIdx)
+                            },
                             onSearchQueryChange = { viewModel.updateSearchQuery(it, activePaneIdx) },
                             onCloseSearch = {
-                                searchActive = false
+                                searchActiveByPane = searchActiveByPane + (activePaneIdx to false)
                                 viewModel.clearSearch(activePaneIdx)
                             },
                             onNewFolder = {
@@ -891,12 +902,15 @@ private fun FilePaneContent(
                                         "${pane.paneIndex}\n" + nodesToDrag.joinToString("\n") { it.path }
                                     }
                                 } else null
+                                val isDeepSearching = pane.searchRecursive &&
+                                    (pane.searchQuery.isNotBlank() || pane.searchFileType != SearchFileType.ALL)
                                 SegmentedFileRow(
                                     node = node,
                                     index = index + offset,
                                     count = totalCount,
                                     selected = node.id in pane.selectedIds,
                                     settings = settings,
+                                    showLocationHint = isDeepSearching,
                                     dragPayloadProvider = dragProvider,
                                     onClick = {
                                         onActivate()

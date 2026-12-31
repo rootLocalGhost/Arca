@@ -20,8 +20,10 @@ import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +53,11 @@ fun FolderActionSheet(
     onDelete: () -> Unit,
     onRename: () -> Unit,
     onInfo: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    isProtectedPath: Boolean = false,
+    isExcludedPath: Boolean = false,
+    onToggleProtectPath: ((String) -> Unit)? = null,
+    onToggleExcludePath: ((String) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -112,7 +118,9 @@ fun FolderActionSheet(
             }
 
             // 9 Exact Actions
-            val count = 9
+            val count = 9 +
+                (if (onToggleProtectPath != null) 1 else 0) +
+                (if (onToggleExcludePath != null) 1 else 0)
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 SegmentedListItem(
                     onClick = { onDismiss(); onCompressZip() },
@@ -191,6 +199,41 @@ fun FolderActionSheet(
                         )
                     }
                 )
+                var nextIdx = 9
+                if (onToggleProtectPath != null) {
+                    val idx = nextIdx++
+                    SegmentedListItem(
+                        onClick = { onDismiss(); onToggleProtectPath(node.path) },
+                        shapes = ListItemDefaults.segmentedShapes(idx, count),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        leadingContent = {
+                            Icon(Icons.Rounded.Shield, null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        content = {
+                            Text(
+                                text = if (isProtectedPath) "Remove cleanup protection" else "Protect from cleanup",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    )
+                }
+                if (onToggleExcludePath != null) {
+                    val idx = nextIdx
+                    SegmentedListItem(
+                        onClick = { onDismiss(); onToggleExcludePath(node.path) },
+                        shapes = ListItemDefaults.segmentedShapes(idx, count),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        leadingContent = {
+                            Icon(Icons.Rounded.FolderOff, null, tint = MaterialTheme.colorScheme.secondary)
+                        },
+                        content = {
+                            Text(
+                                text = if (isExcludedPath) "Include in Strata scans" else "Exclude from Strata",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    )
+                }
             }
         }
     }

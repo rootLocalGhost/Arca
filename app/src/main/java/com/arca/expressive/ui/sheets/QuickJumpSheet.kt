@@ -132,7 +132,7 @@ fun QuickJumpSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Bookmarks, Recycle Bin, Cleaner, folders & settings",
+                        text = "Bookmarks, Recycle Bin, Strata, folders & settings",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -243,12 +243,19 @@ fun QuickJumpSheet(
                                 )
                             }
                         }
-                        Text(
-                            text = "Analyzer\n& Cleaner",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
+                        Column {
+                            Text(
+                                text = "Strata",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "Storage & Hygiene",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                            )
+                        }
                     }
                 }
 

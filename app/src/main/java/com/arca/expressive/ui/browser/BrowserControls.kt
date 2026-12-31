@@ -599,8 +599,10 @@ fun FloatingPastePill(
 fun SearchFilterStrip(
     selectedType: SearchFileType,
     recursive: Boolean,
+    searchInArchives: Boolean = true,
     onSelectType: (SearchFileType) -> Unit,
     onToggleRecursive: () -> Unit,
+    onToggleSearchInArchives: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -614,7 +616,13 @@ fun SearchFilterStrip(
         FilterChip(
             selected = recursive,
             onClick = onToggleRecursive,
-            label = { Text("Subfolders") },
+            label = { Text("Deep") },
+            shape = CircleShape
+        )
+        FilterChip(
+            selected = searchInArchives,
+            onClick = onToggleSearchInArchives,
+            label = { Text("In Archives") },
             shape = CircleShape
         )
         SearchFileType.entries.forEach { type ->
@@ -709,7 +717,7 @@ fun BottomExpressivePill(
                     ) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = "Filter files & folders...",
+                                text = "Search files, paths & archives...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 maxLines = 1

@@ -18,10 +18,12 @@ import com.arca.expressive.data.SettingsRepository
 import com.arca.expressive.data.SortField
 import com.arca.expressive.installer.ApkInstallerManager
 import com.arca.expressive.installer.ApkMetadata
-import com.arca.expressive.core.DuplicateGroupNative
 import com.arca.expressive.core.HashResultNative
 import com.arca.expressive.core.NativeArchiveEngine
-import com.arca.expressive.core.StorageAnalysisNative
+import com.arca.expressive.search.DeepSearchEngine
+import com.arca.expressive.search.DeepSearchQuery
+import com.arca.expressive.search.FuzzyMatcher
+import com.arca.expressive.search.NativeArchiveEntryProvider
 import com.arca.expressive.service.ActiveOperationState
 import com.arca.expressive.service.ArchiveJobSpec
 import com.arca.expressive.service.ArchiveOperationService
@@ -32,12 +34,17 @@ import com.arca.expressive.storage.StorageNode
 import com.arca.expressive.storage.StorageRepository
 import com.arca.expressive.storage.TrashEntry
 import com.arca.expressive.storage.TrashManager
+import com.arca.expressive.strata.AndroidApkClassifier
+import com.arca.expressive.strata.AndroidAppCacheProvider
+import com.arca.expressive.strata.AndroidInstalledPackageProvider
+import com.arca.expressive.strata.StrataDeletePlan
+import com.arca.expressive.strata.StrataDuplicateGroup
+import com.arca.expressive.strata.StrataEngine
+import com.arca.expressive.strata.StrataFolderAnalysis
+import com.arca.expressive.strata.StrataReclaimResult
 import com.arca.expressive.ui.model.ActiveSheet
 import com.arca.expressive.ui.model.AppRoute
 import com.arca.expressive.ui.model.BreadcrumbSegment
-import com.arca.expressive.ui.model.CleanerGroupKind
-import com.arca.expressive.ui.model.CleanerItem
-import com.arca.expressive.ui.model.CleanerScanResult
 import com.arca.expressive.ui.model.ClipboardMode
 import com.arca.expressive.ui.model.ClipboardState
 import com.arca.expressive.ui.model.FolderSizeInfo
@@ -61,6 +68,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
 import javax.inject.Inject
 
 @HiltViewModel
@@ -70,8 +78,19 @@ class BrowserViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val nativeEngine: NativeArchiveEngine,
     private val apkInstallerManager: ApkInstallerManager,
-    private val trashManager: TrashManager
+    private val trashManager: TrashManager,
+    private val nativeArchiveEntryProvider: NativeArchiveEntryProvider,
+    private val androidApkClassifier: AndroidApkClassifier,
+    private val androidInstalledPackageProvider: AndroidInstalledPackageProvider,
+    private val androidAppCacheProvider: AndroidAppCacheProvider
 ) : ViewModel() {
+
+    private val deepSearchEngine = DeepSearchEngine(nativeArchiveEntryProvider)
+    private val strataEngine = StrataEngine(
+        apkClassifier = androidApkClassifier,
+        installedPackageProvider = androidInstalledPackageProvider,
+        appCacheProvider = androidAppCacheProvider
+    )
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -111,6 +130,7 @@ class BrowserViewModel @Inject constructor(
 
     private var pillDismissJob: Job? = null
     private val refreshJobs = arrayOfNulls<Job>(2)
+    private val searchJobs = arrayOfNulls<Job>(2)
     private val dirWatchers = arrayOfNulls<FileObserver>(2)
     private val watchedPaths = arrayOfNulls<String>(2)
     private val watchDebounceJobs = arrayOfNulls<Job>(2)
@@ -165,18 +185,24 @@ class BrowserViewModel @Inject constructor(
     private val _apkMetadata = MutableStateFlow<ApkMetadata?>(null)
     val apkMetadata: StateFlow<ApkMetadata?> = _apkMetadata.asStateFlow()
 
-    // Storage Analyzer, Duplicate Finder & Cleaner state
-    private val _analysisResult = MutableStateFlow<StorageAnalysisNative?>(null)
-    val analysisResult: StateFlow<StorageAnalysisNative?> = _analysisResult.asStateFlow()
-    private val _duplicateGroups = MutableStateFlow<List<DuplicateGroupNative>>(emptyList())
-    val duplicateGroups: StateFlow<List<DuplicateGroupNative>> = _duplicateGroups.asStateFlow()
-    private val _isAnalyzing = MutableStateFlow(false)
-    val isAnalyzing: StateFlow<Boolean> = _isAnalyzing.asStateFlow()
-
-    private val _cleanerResult = MutableStateFlow<CleanerScanResult?>(null)
-    val cleanerResult: StateFlow<CleanerScanResult?> = _cleanerResult.asStateFlow()
-    private val _isScanningCleaner = MutableStateFlow(false)
-    val isScanningCleaner: StateFlow<Boolean> = _isScanningCleaner.asStateFlow()
+    // Strata Storage Explore, Reclaim & Duplicate state
+    private val _strataExploreStack = MutableStateFlow<List<String>>(emptyList())
+    val strataExploreStack: StateFlow<List<String>> = _strataExploreStack.asStateFlow()
+    private val _strataAnalysis = MutableStateFlow<StrataFolderAnalysis?>(null)
+    val strataAnalysis: StateFlow<StrataFolderAnalysis?> = _strataAnalysis.asStateFlow()
+    private val _strataReclaimResult = MutableStateFlow<StrataReclaimResult?>(null)
+    val strataReclaimResult: StateFlow<StrataReclaimResult?> = _strataReclaimResult.asStateFlow()
+    private val _strataDuplicates = MutableStateFlow<List<StrataDuplicateGroup>>(emptyList())
+    val strataDuplicates: StateFlow<List<StrataDuplicateGroup>> = _strataDuplicates.asStateFlow()
+    private val _isStrataExploring = MutableStateFlow(false)
+    val isStrataExploring: StateFlow<Boolean> = _isStrataExploring.asStateFlow()
+    private val _isStrataScanningReclaim = MutableStateFlow(false)
+    val isStrataScanningReclaim: StateFlow<Boolean> = _isStrataScanningReclaim.asStateFlow()
+    private val _isStrataScanningDuplicates = MutableStateFlow(false)
+    val isStrataScanningDuplicates: StateFlow<Boolean> = _isStrataScanningDuplicates.asStateFlow()
+    private var strataExploreJob: Job? = null
+    private var strataReclaimJob: Job? = null
+    private var strataDupJob: Job? = null
 
     // Fast Navigation: Recent visited paths
     private val _recentPaths = MutableStateFlow<List<String>>(emptyList())
@@ -421,31 +447,113 @@ class BrowserViewModel @Inject constructor(
         }.getOrNull()
     }
 
-    fun refreshPane(paneIndex: Int = _activePaneIndex.value, silent: Boolean = false) {
+    fun refreshPane(
+        paneIndex: Int = _activePaneIndex.value,
+        silent: Boolean = false,
+        debounceSearchMs: Long = 0L
+    ) {
         if (paneIndex !in 0..1) return
         val current = _panes.value.getOrNull(paneIndex) ?: return
         refreshJobs[paneIndex]?.cancel()
+        searchJobs[paneIndex]?.cancel()
+
+        val prefs = settings.value
+        val isSearching = current.searchQuery.isNotBlank() || current.searchFileType != SearchFileType.ALL
+
+        if (current.archiveContext == null && current.searchRecursive && isSearching) {
+            val resolvedBackend = storageRepository.resolveBackendForPath(current.currentPath, current.safUri)
+            if (resolvedBackend == BackendKind.SAF || resolvedBackend == BackendKind.SHIZUKU) {
+                searchJobs[paneIndex] = viewModelScope.launch {
+                    if (debounceSearchMs > 0L) delay(debounceSearchMs)
+                    if (!silent) {
+                        updatePane(paneIndex) { it.copy(isLoading = true, error = null) }
+                    }
+                    try {
+                        val results = searchSafOrShizukuRecursive(
+                            rootPath = current.currentPath,
+                            rootSafUri = current.safUri,
+                            query = current.searchQuery,
+                            fileType = current.searchFileType,
+                            useRootFallback = prefs.rootFallbackEnabled,
+                            foldersFirst = prefs.foldersFirst,
+                            pane = current
+                        )
+                        updatePane(paneIndex) { it.copy(items = results, isLoading = false, error = null) }
+                    } catch (t: Throwable) {
+                        if (t is kotlinx.coroutines.CancellationException) throw t
+                        updatePane(paneIndex) {
+                            it.copy(isLoading = false, error = t.message ?: "Search failed")
+                        }
+                    }
+                }
+                return
+            }
+
+            // Local POSIX DeepSearchEngine (unlimited depth, hidden .dot, typo-tolerant, archive-aware)
+            searchJobs[paneIndex] = viewModelScope.launch {
+                if (debounceSearchMs > 0L) delay(debounceSearchMs)
+                if (!silent) {
+                    updatePane(paneIndex) { it.copy(isLoading = true, error = null) }
+                }
+                try {
+                    val hasQuery = current.searchQuery.isNotBlank()
+                    val request = DeepSearchQuery(
+                        rootPath = current.currentPath,
+                        query = current.searchQuery,
+                        fileType = current.searchFileType,
+                        recursive = true,
+                        includeHidden = true,
+                        searchInArchives = current.searchInArchives
+                    )
+                    deepSearchEngine.search(request).collect { batch ->
+                        val nodes = if (hasQuery) {
+                            batch.hits.map { it.node }
+                        } else {
+                            sortNodesForPane(
+                                items = batch.hits.map { it.node },
+                                pane = current,
+                                foldersFirst = prefs.foldersFirst
+                            )
+                        }
+                        updatePane(paneIndex) {
+                            it.copy(
+                                items = nodes,
+                                isLoading = false,
+                                error = null
+                            )
+                        }
+                    }
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                    updatePane(paneIndex) {
+                        it.copy(isLoading = false, error = t.message ?: "Search failed")
+                    }
+                }
+            }
+            return
+        }
+
         refreshJobs[paneIndex] = viewModelScope.launch {
             if (!silent) {
                 updatePane(paneIndex) { it.copy(isLoading = true, error = null) }
             }
             try {
-                val prefs = settings.value
-                val isSearching = current.searchQuery.isNotBlank() || current.searchFileType != SearchFileType.ALL
                 val rawItems = if (current.archiveContext != null) {
                     if (current.searchRecursive && isSearching) {
                         current.archiveContext.allEntries.map { ent ->
+                            val cleanPath = ent.path.replace('\\', '/').trimStart('/')
                             StorageNode(
-                                id = "arc:${current.archiveContext.archivePath}::${ent.path}",
+                                id = "arc:${current.archiveContext.archivePath}::$cleanPath",
                                 name = ent.name,
-                                path = "${current.archiveContext.archivePath}::${ent.path}",
+                                path = "${current.archiveContext.archivePath}/$cleanPath",
                                 isDirectory = ent.isDir,
                                 size = ent.size,
                                 compressedSize = ent.compressedSize,
                                 lastModifiedMillis = ent.modifiedSeconds * 1000L,
+                                isHidden = ent.name.startsWith("."),
                                 backend = BackendKind.ARCHIVE_VIRTUAL,
                                 archiveContainerPath = current.archiveContext.archivePath,
-                                archiveInternalPath = ent.path,
+                                archiveInternalPath = cleanPath,
                                 isEncrypted = ent.isEncrypted,
                                 compressionMethod = ent.method,
                                 crc32 = ent.crc32
@@ -457,8 +565,6 @@ class BrowserViewModel @Inject constructor(
                             current.archiveContext.internalPrefix
                         )
                     }
-                } else if (current.searchRecursive && isSearching && current.safUri == null) {
-                    listDirectoryRecursive(current.currentPath, current.showHidden)
                 } else {
                     storageRepository.listDirectory(
                         path = current.currentPath,
@@ -470,6 +576,7 @@ class BrowserViewModel @Inject constructor(
                 updatePane(paneIndex) { it.copy(items = filtered, isLoading = false, error = null) }
                 updateDirectoryWatcher(paneIndex)
             } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 updatePane(paneIndex) {
                     it.copy(isLoading = false, error = t.message ?: "Failed to read directory")
                 }
@@ -477,41 +584,62 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
-    private suspend fun listDirectoryRecursive(rootPath: String, showHidden: Boolean): List<StorageNode> =
-        withContext(Dispatchers.IO) {
-            val results = ArrayList<StorageNode>(256)
-            val root = File(rootPath)
-            if (!root.exists() || !root.canRead()) return@withContext results
-            val stack = ArrayDeque<File>()
-            stack.addLast(root)
-            val maxItems = 4000
-            while (stack.isNotEmpty() && results.size < maxItems) {
-                val dir = stack.removeFirst()
-                val children = dir.listFiles() ?: continue
-                for (child in children) {
-                    if (results.size >= maxItems) break
-                    val hidden = child.name.startsWith(".")
-                    if (!showHidden && hidden) continue
-                    val isDir = child.isDirectory
-                    results.add(
-                        StorageNode(
-                            id = child.absolutePath,
-                            name = child.name,
-                            path = child.absolutePath,
-                            isDirectory = isDir,
-                            size = if (isDir) 0L else child.length(),
-                            lastModifiedMillis = child.lastModified(),
-                            isHidden = hidden,
-                            backend = BackendKind.POSIX
-                        )
-                    )
-                    if (isDir && !java.nio.file.Files.isSymbolicLink(child.toPath())) {
-                        stack.addLast(child)
+    private suspend fun searchSafOrShizukuRecursive(
+        rootPath: String,
+        rootSafUri: Uri?,
+        query: String,
+        fileType: SearchFileType,
+        useRootFallback: Boolean,
+        foldersFirst: Boolean,
+        pane: PaneState
+    ): List<StorageNode> = withContext(Dispatchers.IO) {
+        val queue = ArrayDeque<Pair<String, Uri?>>()
+        val visited = HashSet<String>()
+        queue.addLast(rootPath to rootSafUri)
+        visited.add(rootPath)
+
+        val scored = ArrayList<Pair<StorageNode, Int>>(128)
+        var dirsVisited = 0
+        val maxDirs = 240
+        val maxHits = 6000
+        val trimmedQuery = query.trim()
+
+        while (queue.isNotEmpty() && dirsVisited < maxDirs && scored.size < maxHits) {
+            val (dirPath, dirUri) = queue.removeFirst()
+            dirsVisited++
+            val children = runCatching {
+                storageRepository.listDirectory(
+                    path = dirPath,
+                    safUri = dirUri,
+                    useRootFallback = useRootFallback
+                )
+            }.getOrDefault(emptyList())
+
+            for (child in children) {
+                if (scored.size >= maxHits) break
+                if (matchesFileType(child, fileType)) {
+                    val matchPath = child.archiveInternalPath ?: child.path
+                    val match = FuzzyMatcher.scoreMatch(trimmedQuery, child.name, matchPath)
+                    if (match.matched) {
+                        scored.add(child to match.score)
                     }
                 }
+                if (child.isDirectory && !child.isSymlink && visited.add(child.path)) {
+                    queue.addLast(child.path to child.safUri)
+                }
             }
-            results
         }
+
+        if (trimmedQuery.isNotEmpty()) {
+            scored.sortedWith(
+                compareByDescending<Pair<StorageNode, Int>> { it.second }
+                    .thenBy { !it.first.isDirectory }
+                    .thenBy { it.first.name.lowercase() }
+            ).map { it.first }
+        } else {
+            sortNodesForPane(scored.map { it.first }, pane, foldersFirst)
+        }
+    }
 
     private fun applyFilterAndSort(
         items: List<StorageNode>,
@@ -519,11 +647,35 @@ class BrowserViewModel @Inject constructor(
         foldersFirst: Boolean
     ): List<StorageNode> {
         val q = pane.searchQuery.trim()
-        val filtered = items.filter { node ->
-            (pane.showHidden || !node.isHidden) &&
-                matchesFileType(node, pane.searchFileType) &&
-                matchesSearchQuery(node, q)
+        val isSearching = q.isNotEmpty() || pane.searchFileType != SearchFileType.ALL
+        val scored = ArrayList<Pair<StorageNode, Int>>(items.size)
+
+        for (node in items) {
+            if (!isSearching && !pane.showHidden && node.isHidden) continue
+            if (!matchesFileType(node, pane.searchFileType)) continue
+            val matchPath = node.archiveInternalPath ?: node.path
+            val res = FuzzyMatcher.scoreMatch(q, node.name, matchPath)
+            if (res.matched) {
+                scored.add(node to res.score)
+            }
         }
+
+        if (q.isNotEmpty()) {
+            return scored.sortedWith(
+                compareByDescending<Pair<StorageNode, Int>> { it.second }
+                    .thenBy { !it.first.isDirectory }
+                    .thenBy { it.first.name.lowercase() }
+            ).map { it.first }
+        }
+
+        return sortNodesForPane(scored.map { it.first }, pane, foldersFirst)
+    }
+
+    private fun sortNodesForPane(
+        items: List<StorageNode>,
+        pane: PaneState,
+        foldersFirst: Boolean
+    ): List<StorageNode> {
         val comparator = Comparator<StorageNode> { a, b ->
             if (foldersFirst && a.isDirectory != b.isDirectory) {
                 return@Comparator if (a.isDirectory) -1 else 1
@@ -541,7 +693,7 @@ class BrowserViewModel @Inject constructor(
             }
             if (pane.sortAscending) cmp else -cmp
         }
-        return filtered.sortedWith(comparator)
+        return items.sortedWith(comparator)
     }
 
     private fun matchesFileType(node: StorageNode, type: SearchFileType): Boolean = when (type) {
@@ -556,40 +708,6 @@ class BrowserViewModel @Inject constructor(
         SearchFileType.FOLDERS -> node.isDirectory
     }
 
-    private fun matchesSearchQuery(node: StorageNode, query: String): Boolean {
-        if (query.isEmpty()) return true
-        val nameLower = node.name.lowercase()
-        val qLower = query.lowercase()
-        if ('*' in qLower || '?' in qLower) {
-            val regexStr = buildString {
-                append('^')
-                for (ch in qLower) {
-                    when (ch) {
-                        '*' -> append(".*")
-                        '?' -> append('.')
-                        '.', '+', '(', ')', '[', ']', '{', '}', '^', '$', '|', '\\' -> append('\\').append(ch)
-                        else -> append(ch)
-                    }
-                }
-                append('$')
-            }
-            if (Regex(regexStr).matches(nameLower)) return true
-        }
-        val tokens = qLower.split(' ').filter { it.isNotEmpty() }
-        if (tokens.all { nameLower.contains(it) }) return true
-        // Fuzzy subsequence fallback for single-token queries
-        if (tokens.size == 1 && qLower.length >= 2) {
-            var qi = 0
-            for (ch in nameLower) {
-                if (ch == qLower[qi]) {
-                    qi++
-                    if (qi == qLower.length) return true
-                }
-            }
-        }
-        return false
-    }
-
     private fun typeRank(node: StorageNode): Int = when {
         node.isDirectory -> 0
         node.isArchive -> 1
@@ -601,6 +719,7 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun navigateToPath(path: String, safUri: Uri? = null, paneIndex: Int = _activePaneIndex.value) {
+        searchJobs[paneIndex]?.cancel()
         val primaryRoot = defaultRoot
         val allowRoot = settings.value.allowRootTraversal && shizukuStatus.value.permissionGranted
         val targetPath = if (!allowRoot && !path.startsWith(primaryRoot) && !path.startsWith("/storage/")) {
@@ -681,6 +800,13 @@ class BrowserViewModel @Inject constructor(
         if (pane.hasSelection) {
             toggleSelection(node.id, paneIndex)
             return
+        }
+        if (node.backend == BackendKind.ARCHIVE_VIRTUAL && pane.archiveContext == null) {
+            val containerPath = node.archiveContainerPath
+            if (containerPath != null) {
+                openArchiveSearchHit(node, containerPath, paneIndex)
+                return
+            }
         }
         if (node.isDirectory) {
             if (node.backend == BackendKind.ARCHIVE_VIRTUAL && pane.archiveContext != null) {
@@ -797,7 +923,8 @@ class BrowserViewModel @Inject constructor(
     fun openArchiveInPlace(
         node: StorageNode,
         password: String? = null,
-        paneIndex: Int = _activePaneIndex.value
+        paneIndex: Int = _activePaneIndex.value,
+        initialInternalPrefix: String = ""
     ) {
         _activeSheet.value = null
         viewModelScope.launch {
@@ -811,7 +938,7 @@ class BrowserViewModel @Inject constructor(
                 )
                 val arc = ArchiveContext(
                     archivePath = node.path,
-                    internalPrefix = "",
+                    internalPrefix = initialInternalPrefix.trim('/'),
                     format = listing.format,
                     password = password,
                     safUri = node.safUri,
@@ -822,6 +949,9 @@ class BrowserViewModel @Inject constructor(
                         currentPath = node.path,
                         archiveContext = arc,
                         selectedIds = emptySet(),
+                        searchQuery = "",
+                        searchFileType = SearchFileType.ALL,
+                        searchRecursive = false,
                         isLoading = false
                     )
                 }
@@ -835,6 +965,64 @@ class BrowserViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun openArchiveSearchHit(
+        node: StorageNode,
+        containerPath: String,
+        paneIndex: Int
+    ) {
+        val containerFile = File(containerPath)
+        val containerNode = StorageNode(
+            id = containerPath,
+            name = containerFile.name.ifEmpty { containerPath },
+            path = containerPath,
+            isDirectory = false,
+            size = if (containerFile.exists()) containerFile.length() else 0L,
+            lastModifiedMillis = if (containerFile.exists()) containerFile.lastModified() else 0L,
+            backend = storageRepository.resolveBackendForPath(containerPath)
+        )
+        val internalPath = node.archiveInternalPath.orEmpty().replace('\\', '/').trim('/')
+
+        if (!node.isDirectory && node.isTextOrCode && internalPath.isNotEmpty()) {
+            viewModelScope.launch {
+                try {
+                    val maxBytes = settings.value.directStreamThresholdMb.coerceIn(1, 64) * 1024 * 1024
+                    val bytes = storageRepository.readArchiveEntryBytes(
+                        archivePath = containerPath,
+                        internalPath = internalPath,
+                        password = null,
+                        safUri = null,
+                        maxBytes = maxBytes
+                    )
+                    _editorTitle.value = "${node.name} (${containerNode.name})"
+                    _editorPath.value = null
+                    _editorContent.value = bytes.decodeToString()
+                    _editorReadOnly.value = true
+                    _currentRoute.value = AppRoute.CODE_EDITOR
+                } catch (t: Throwable) {
+                    if (t.message?.contains("Password", ignoreCase = true) == true) {
+                        _activeSheet.value = ActiveSheet.PasswordPrompt(containerNode, "BROWSE")
+                    } else {
+                        val parentPrefix = internalPath.substringBeforeLast('/', "")
+                        openArchiveInPlace(containerNode, password = null, paneIndex = paneIndex, initialInternalPrefix = parentPrefix)
+                    }
+                }
+            }
+            return
+        }
+
+        val targetPrefix = if (node.isDirectory) {
+            internalPath
+        } else {
+            internalPath.substringBeforeLast('/', "")
+        }
+        openArchiveInPlace(
+            node = containerNode,
+            password = null,
+            paneIndex = paneIndex,
+            initialInternalPrefix = targetPrefix
+        )
     }
 
     private fun openVirtualEntryPreview(arc: ArchiveContext, node: StorageNode) {
@@ -954,9 +1142,19 @@ class BrowserViewModel @Inject constructor(
         updatePane(paneIndex) { it.copy(selectedIds = emptySet()) }
     }
 
+    fun activateSearch(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(searchRecursive = true) }
+    }
+
     fun updateSearchQuery(query: String, paneIndex: Int = _activePaneIndex.value) {
         updatePane(paneIndex) { it.copy(searchQuery = query) }
-        refreshPane(paneIndex)
+        val pane = _panes.value.getOrNull(paneIndex)
+        val isSearching = query.isNotBlank() || (pane?.searchFileType ?: SearchFileType.ALL) != SearchFileType.ALL
+        if (isSearching && pane?.searchRecursive == true) {
+            refreshPane(paneIndex, debounceSearchMs = 160L)
+        } else {
+            refreshPane(paneIndex)
+        }
     }
 
     fun updateSearchFileType(fileType: SearchFileType, paneIndex: Int = _activePaneIndex.value) {
@@ -969,7 +1167,17 @@ class BrowserViewModel @Inject constructor(
         refreshPane(paneIndex)
     }
 
+    fun toggleSearchInArchives(paneIndex: Int = _activePaneIndex.value) {
+        updatePane(paneIndex) { it.copy(searchInArchives = !it.searchInArchives) }
+        val pane = _panes.value.getOrNull(paneIndex)
+        val isSearching = pane != null && (pane.searchQuery.isNotBlank() || pane.searchFileType != SearchFileType.ALL)
+        if (isSearching) {
+            refreshPane(paneIndex)
+        }
+    }
+
     fun clearSearch(paneIndex: Int = _activePaneIndex.value) {
+        searchJobs[paneIndex]?.cancel()
         updatePane(paneIndex) {
             it.copy(searchQuery = "", searchFileType = SearchFileType.ALL, searchRecursive = false)
         }
@@ -1594,157 +1802,223 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun openStorageAnalyzer(paneIndex: Int = _activePaneIndex.value) {
-        val rootPath = _panes.value.getOrNull(paneIndex)?.currentPath ?: defaultRoot
+        openStrata(paneIndex)
+    }
+
+    fun openStrata(paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex)
+        val candidate = pane?.archiveContext?.archivePath ?: pane?.currentPath ?: defaultRoot
+        val candidateFile = File(candidate)
+        val rootPath = if (pane?.archiveContext != null || !candidateFile.isDirectory) {
+            candidateFile.parent?.takeIf { File(it).isDirectory } ?: defaultRoot
+        } else {
+            candidate
+        }
+        _strataExploreStack.value = listOf(rootPath)
+        _strataReclaimResult.value = null
+        _strataDuplicates.value = emptyList()
         _currentRoute.value = AppRoute.STORAGE_ANALYZER
-        runStorageAnalysis(rootPath)
-        runCleanerScan(rootPath)
+        exploreStrataPath(rootPath, pushToStack = false)
     }
 
-    fun runStorageAnalysis(rootPath: String) {
-        viewModelScope.launch {
-            _isAnalyzing.value = true
+    fun exploreStrataPath(rootPath: String, pushToStack: Boolean = true) {
+        if (pushToStack) {
+            val cur = _strataExploreStack.value
+            if (cur.lastOrNull() != rootPath) {
+                _strataExploreStack.value = cur + rootPath
+            }
+        }
+        strataExploreJob?.cancel()
+        strataExploreJob = viewModelScope.launch {
+            _isStrataExploring.value = true
             try {
-                val res = withContext(Dispatchers.IO) {
-                    val opId = nativeEngine.createOperation()
-                    val analysis = nativeEngine.analyzeDirectory(opId, rootPath)
-                    nativeEngine.releaseOperation(opId)
-                    analysis
-                }
-                _analysisResult.value = res
+                val res = strataEngine.analyzeDirectory(
+                    rootPath = rootPath,
+                    excludedScanPaths = settings.value.excludedScanPaths,
+                    primaryRoot = defaultRoot
+                )
+                _strataAnalysis.value = res
             } catch (t: Throwable) {
-                showStatusPill(t.message ?: "Analysis failed", StatusPillIcon.ERROR)
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                showStatusPill(t.message ?: "Strata scan failed", StatusPillIcon.ERROR)
             } finally {
-                _isAnalyzing.value = false
+                _isStrataExploring.value = false
             }
         }
     }
 
-    fun runDuplicateScan(rootPath: String, minSizeBytes: Long = 1024L) {
-        viewModelScope.launch {
-            _isAnalyzing.value = true
+    fun popStrataExploreTo(index: Int) {
+        val stack = _strataExploreStack.value
+        if (index !in stack.indices) return
+        val trimmed = stack.take(index + 1)
+        _strataExploreStack.value = trimmed
+        exploreStrataPath(trimmed.last(), pushToStack = false)
+    }
+
+    fun popStrataExplorePath() {
+        val stack = _strataExploreStack.value
+        if (stack.size <= 1) return
+        val trimmed = stack.dropLast(1)
+        _strataExploreStack.value = trimmed
+        exploreStrataPath(trimmed.last(), pushToStack = false)
+    }
+
+    fun runStrataReclaimScan(rootPath: String, staleDaysOverride: Int? = null) {
+        strataReclaimJob?.cancel()
+        strataReclaimJob = viewModelScope.launch {
+            _isStrataScanningReclaim.value = true
             try {
-                val groups = withContext(Dispatchers.IO) {
-                    val opId = nativeEngine.createOperation()
-                    val res = nativeEngine.findDuplicates(opId, rootPath, minSizeBytes)
-                    nativeEngine.releaseOperation(opId)
-                    res
-                }
-                _duplicateGroups.value = groups
+                val prefs = settings.value
+                val res = strataEngine.scanReclaimables(
+                    rootPath = rootPath,
+                    staleDaysThreshold = staleDaysOverride ?: prefs.staleFileDaysThreshold,
+                    userProtectedPaths = prefs.protectedPaths,
+                    excludedScanPaths = prefs.excludedScanPaths,
+                    primaryRoot = defaultRoot
+                )
+                _strataReclaimResult.value = res
             } catch (t: Throwable) {
-                showStatusPill(t.message ?: "Duplicate scan failed", StatusPillIcon.ERROR)
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                showStatusPill(t.message ?: "Strata scan failed", StatusPillIcon.ERROR)
             } finally {
-                _isAnalyzing.value = false
+                _isStrataScanningReclaim.value = false
             }
         }
     }
 
-    fun deleteDuplicateFiles(paths: List<String>) {
+    fun runStrataDuplicateScan(rootPath: String, minSizeBytes: Long = 1024L) {
+        strataDupJob?.cancel()
+        strataDupJob = viewModelScope.launch {
+            _isStrataScanningDuplicates.value = true
+            try {
+                val prefs = settings.value
+                val groups = strataEngine.findDuplicates(
+                    rootPath = rootPath,
+                    minSizeBytes = minSizeBytes,
+                    userProtectedPaths = prefs.protectedPaths,
+                    excludedScanPaths = prefs.excludedScanPaths,
+                    primaryRoot = defaultRoot
+                )
+                _strataDuplicates.value = groups
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                showStatusPill(t.message ?: "Strata scan failed", StatusPillIcon.ERROR)
+            } finally {
+                _isStrataScanningDuplicates.value = false
+            }
+        }
+    }
+
+    fun updateStrataStaleDays(days: Int, rootPath: String) {
+        viewModelScope.launch {
+            settingsRepository.setStaleFileDaysThreshold(days)
+            runStrataReclaimScan(rootPath, staleDaysOverride = days)
+        }
+    }
+
+    fun toggleProtectedPath(path: String) {
+        viewModelScope.launch {
+            val wasProtected = path in settings.value.protectedPaths
+            settingsRepository.toggleProtectedPath(path)
+            showStatusPill(
+                if (wasProtected) "Removed cleanup protection" else "Protected from cleanup",
+                StatusPillIcon.CHECK
+            )
+        }
+    }
+
+    fun toggleExcludedScanPath(path: String) {
+        viewModelScope.launch {
+            val wasExcluded = path in settings.value.excludedScanPaths
+            settingsRepository.toggleExcludedScanPath(path)
+            showStatusPill(
+                if (wasExcluded) "Included in Strata scans" else "Excluded from Strata scans",
+                StatusPillIcon.CHECK
+            )
+        }
+    }
+
+    fun executeStrataDeletePlan(plan: StrataDeletePlan, currentExploreRoot: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            var count = 0
-            for (p in paths) {
-                if (File(p).delete()) count++
+            var affectedCount = 0
+            var failedCount = 0
+
+            if (plan.clearAppCache) {
+                affectedCount += androidAppCacheProvider.clearCache()
             }
-            _duplicateGroups.value = _duplicateGroups.value.mapNotNull { g ->
-                val remaining = g.paths.filterNot { it in paths }
-                if (remaining.size > 1) g.copy(paths = remaining) else null
-            }
-            showStatusPill("Cleaned $count duplicate file(s)", StatusPillIcon.DELETE)
-            refreshPane(0, silent = true)
-            refreshPane(1, silent = true)
-        }
-    }
 
-    fun runCleanerScan(rootPath: String) {
-        viewModelScope.launch {
-            _isScanningCleaner.value = true
-            try {
-                val res = withContext(Dispatchers.IO) {
-                    val items = mutableListOf<CleanerItem>()
-                    val junkExts = setOf("tmp", "temp", "log", "bak", "old", "chk")
-                    val junkNames = setOf("thumbs.db", ".ds_store", "desktop.ini")
-                    val apkExts = setOf("apk", "apks", "xapk", "apkm")
-                    val largeThreshold = 50L * 1024L * 1024L
+            val directTargets = plan.items.filter { it.requiresDirectRemoval }
+            val posixTargets = plan.items.filterNot { it.requiresDirectRemoval }
 
-                    val root = File(rootPath)
-                    if (root.exists() && root.canRead()) {
-                        val stack = ArrayDeque<File>()
-                        stack.addLast(root)
-                        var visited = 0
-                        while (stack.isNotEmpty() && visited < 15000) {
-                            val dir = stack.removeFirst()
-                            val children = dir.listFiles() ?: continue
-                            if (children.isEmpty() && dir.absolutePath != rootPath) {
-                                items.add(
-                                    CleanerItem(
-                                        path = dir.absolutePath,
-                                        name = dir.name,
-                                        sizeBytes = 0L,
-                                        isDirectory = true,
-                                        group = CleanerGroupKind.EMPTY_FOLDERS
-                                    )
-                                )
-                                continue
-                            }
-                            for (child in children) {
-                                visited++
-                                if (child.isDirectory) {
-                                    if (!java.nio.file.Files.isSymbolicLink(child.toPath())) {
-                                        stack.addLast(child)
-                                    }
-                                } else {
-                                    val lower = child.name.lowercase()
-                                    val ext = child.extension.lowercase()
-                                    val len = child.length()
-                                    when {
-                                        lower in junkNames || ext in junkExts || lower.endsWith("~") -> {
-                                            items.add(CleanerItem(child.absolutePath, child.name, len, false, CleanerGroupKind.TEMP_JUNK))
-                                        }
-                                        ext in apkExts -> {
-                                            items.add(CleanerItem(child.absolutePath, child.name, len, false, CleanerGroupKind.OLD_APKS))
-                                        }
-                                        len >= largeThreshold -> {
-                                            items.add(CleanerItem(child.absolutePath, child.name, len, false, CleanerGroupKind.LARGE_FILES))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    val cacheBytes = context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-                    CleanerScanResult(
-                        rootPath = rootPath,
-                        items = items.sortedByDescending { it.sizeBytes },
-                        appCacheBytes = cacheBytes
+            if (directTargets.isNotEmpty()) {
+                val directNodes = directTargets.map { target ->
+                    StorageNode(
+                        id = "shizuku:${target.path}",
+                        name = target.name,
+                        path = target.path,
+                        isDirectory = target.isDirectory,
+                        size = target.sizeBytes,
+                        lastModifiedMillis = 0L,
+                        backend = BackendKind.SHIZUKU
                     )
                 }
-                _cleanerResult.value = res
-            } catch (t: Throwable) {
-                showStatusPill(t.message ?: "Cleaner scan failed", StatusPillIcon.ERROR)
-            } finally {
-                _isScanningCleaner.value = false
-            }
-        }
-    }
-
-    fun cleanItems(paths: List<String>, clearAppCache: Boolean, rootPath: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            var cleanedCount = 0
-            if (clearAppCache) {
-                context.cacheDir.listFiles()?.forEach {
-                    if (it.deleteRecursively()) cleanedCount++
+                val ok = storageRepository.deleteNodes(directNodes)
+                if (ok) {
+                    affectedCount += directNodes.size
+                } else {
+                    failedCount += directNodes.size
                 }
             }
-            for (p in paths) {
-                val f = File(p)
-                if (f.exists() && f.deleteRecursively()) cleanedCount++
+
+            if (posixTargets.isNotEmpty()) {
+                if (plan.deletePermanently) {
+                    for (target in posixTargets) {
+                        if (deleteFileSafely(File(target.path))) {
+                            affectedCount++
+                        } else {
+                            failedCount++
+                        }
+                    }
+                } else {
+                    val report = trashManager.movePathsToTrash(posixTargets.map { it.path })
+                    affectedCount += report.movedCount
+                    failedCount += report.failedPaths.size
+                    _trashItems.value = trashManager.listItems()
+                }
             }
-            showStatusPill("Cleaned $cleanedCount item(s)", StatusPillIcon.DELETE)
-            runCleanerScan(rootPath)
-            runStorageAnalysis(rootPath)
+
+            val msg = when {
+                failedCount > 0 && affectedCount == 0 -> "Strata could not remove selected items"
+                failedCount > 0 -> "Processed $affectedCount item(s) • $failedCount failed"
+                plan.deletePermanently -> "Deleted $affectedCount item(s) permanently"
+                else -> "Moved $affectedCount item(s) to Recycle Bin"
+            }
+            val icon = if (failedCount > 0) StatusPillIcon.WARNING else StatusPillIcon.DELETE
+            showStatusPill(msg, icon)
+
+            exploreStrataPath(currentExploreRoot, pushToStack = false)
+            runStrataReclaimScan(currentExploreRoot)
+            if (_strataDuplicates.value.isNotEmpty()) {
+                runStrataDuplicateScan(currentExploreRoot)
+            }
             refreshPane(0, silent = true)
             refreshPane(1, silent = true)
         }
+    }
+
+    private fun deleteFileSafely(file: File): Boolean {
+        val isSym = runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+        if (isSym) {
+            return runCatching { Files.deleteIfExists(file.toPath()) }.getOrDefault(file.delete())
+        }
+        if (!file.exists()) return true
+        if (file.isDirectory) {
+            val children = file.listFiles() ?: return false
+            for (child in children) {
+                if (!deleteFileSafely(child)) return false
+            }
+        }
+        return file.delete()
     }
 
     fun toggleOperationPause() = boundService?.togglePause()
@@ -1770,9 +2044,16 @@ class BrowserViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         folderSizeJob?.cancel()
+        strataExploreJob?.cancel()
+        strataReclaimJob?.cancel()
+        strataDupJob?.cancel()
         refreshJobs.forEachIndexed { idx, job ->
             job?.cancel()
             refreshJobs[idx] = null
+        }
+        searchJobs.forEachIndexed { idx, job ->
+            job?.cancel()
+            searchJobs[idx] = null
         }
         watchDebounceJobs.forEachIndexed { idx, job ->
             job?.cancel()

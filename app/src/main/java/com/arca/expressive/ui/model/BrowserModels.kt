@@ -20,31 +20,6 @@ enum class SearchFileType(val label: String) {
     FOLDERS("Folders")
 }
 
-enum class CleanerGroupKind(val title: String, val subtitle: String, val safeByDefault: Boolean) {
-    APP_CACHE("Arca Cache", "Temporary APK inspection & preview cache", true),
-    TEMP_JUNK("Temp & Log Files", ".tmp, .log, .bak, Thumbs.db, .DS_Store", true),
-    EMPTY_FOLDERS("Empty Folders", "Directories containing no files or subfolders", true),
-    OLD_APKS("Installer Packages", "APK, APKS, XAPK & APKM installers", false),
-    LARGE_FILES("Large Files (> 50 MB)", "Largest files consuming storage space", false)
-}
-
-data class CleanerItem(
-    val path: String,
-    val name: String,
-    val sizeBytes: Long,
-    val isDirectory: Boolean,
-    val group: CleanerGroupKind
-)
-
-data class CleanerScanResult(
-    val rootPath: String,
-    val items: List<CleanerItem>,
-    val appCacheBytes: Long
-) {
-    val totalReclaimableBytes: Long
-        get() = appCacheBytes + items.sumOf { it.sizeBytes }
-}
-
 data class StatusPillEvent(
     val id: String = java.util.UUID.randomUUID().toString(),
     val message: String,
@@ -82,6 +57,7 @@ data class PaneState(
     val searchQuery: String = "",
     val searchFileType: SearchFileType = SearchFileType.ALL,
     val searchRecursive: Boolean = false,
+    val searchInArchives: Boolean = true,
     val isLoading: Boolean = false,
     val error: String? = null,
     val sortField: SortField = SortField.NAME,

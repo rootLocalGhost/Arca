@@ -73,6 +73,7 @@ fun SegmentedFileRow(
     count: Int,
     selected: Boolean,
     settings: AppSettings,
+    showLocationHint: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMoreClick: () -> Unit = onLongClick,
@@ -103,7 +104,37 @@ fun SegmentedFileRow(
         ListDensity.SPACIOUS -> 10.dp
     }
 
+    val locationHint = when {
+        node.backend == BackendKind.ARCHIVE_VIRTUAL && !node.archiveContainerPath.isNullOrBlank() -> {
+            val arcName = File(node.archiveContainerPath).name
+            val internalParent = node.archiveInternalPath
+                ?.replace('\\', '/')
+                ?.trim('/')
+                ?.let { p -> if ('/' in p) p.substringBeforeLast('/') else "" }
+                .orEmpty()
+            if (showLocationHint && internalParent.isNotEmpty()) {
+                "Inside $arcName/$internalParent"
+            } else {
+                "Inside $arcName"
+            }
+        }
+        showLocationHint -> {
+            val parent = File(node.path).parent.orEmpty()
+            when {
+                parent.isEmpty() -> ""
+                parent == "/storage/emulated/0" || parent == "/storage/emulated/sdcard" -> "Internal Storage"
+                parent.startsWith("/storage/emulated/0/") -> parent.removePrefix("/storage/emulated/0/")
+                parent.startsWith("/storage/emulated/sdcard/") -> parent.removePrefix("/storage/emulated/sdcard/")
+                else -> parent
+            }
+        }
+        else -> ""
+    }
+
     val metaParts = buildList {
+        if (locationHint.isNotEmpty()) {
+            add(locationHint)
+        }
         if (node.isDirectory) {
             node.childCount?.let { add("$it items") }
         } else {
@@ -203,6 +234,7 @@ fun FileGridCard(
     node: StorageNode,
     selected: Boolean,
     settings: AppSettings,
+    showLocationHint: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onIconClick: () -> Unit = onClick,
