@@ -55,7 +55,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
@@ -553,6 +552,10 @@ private fun GeneralSettingsSection(
     onRebuildIndex: () -> Unit,
     onClearIndex: () -> Unit
 ) {
+    val primaryRoot = remember { Environment.getExternalStorageDirectory().absolutePath }
+    var pickingHomeFolder by remember { mutableStateOf(false) }
+    var pickingArchiveFolder by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         // Instant Search Pre-Index
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -632,22 +635,19 @@ private fun GeneralSettingsSection(
         // Startup Folder
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSectionHeader("Startup")
-            SegmentedOptionBlock(
-                index = 0,
-                count = 1,
-                title = "Home Folder",
-                subtitle = formatFriendlyPath(settings.homeFolder)
-            ) {
-                OutlinedTextField(
-                    value = settings.homeFolder,
-                    onValueChange = { v -> onUpdate { it.copy(homeFolder = v) } },
-                    label = { Text("Path") },
-                    leadingIcon = { Icon(Icons.Rounded.Folder, null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            SegmentedListItem(
+                onClick = { pickingHomeFolder = true },
+                shapes = ListItemDefaults.segmentedShapes(0, 1),
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                leadingContent = {
+                    Icon(Icons.Rounded.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                },
+                trailingContent = {
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                },
+                supportingContent = { Text(formatFriendlyPath(settings.homeFolder, primaryRoot), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                content = { Text("Home Folder", fontWeight = FontWeight.SemiBold) }
+            )
         }
 
         // Navigation & Archive Actions
@@ -737,24 +737,49 @@ private fun GeneralSettingsSection(
                 )
             )
             if (settings.useArchiveFolder) {
-                SegmentedOptionBlock(
-                    index = 0,
-                    count = 1,
-                    title = "Store New Archives In",
-                    subtitle = formatFriendlyPath(settings.defaultArchiveFolder)
-                ) {
-                    OutlinedTextField(
-                        value = settings.defaultArchiveFolder,
-                        onValueChange = { v -> onUpdate { it.copy(defaultArchiveFolder = v) } },
-                        label = { Text("Archives folder") },
-                        leadingIcon = { Icon(Icons.Rounded.Folder, null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                SegmentedListItem(
+                    onClick = { pickingArchiveFolder = true },
+                    shapes = ListItemDefaults.segmentedShapes(0, 1),
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    leadingContent = {
+                        Icon(Icons.Rounded.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    },
+                    supportingContent = { Text(formatFriendlyPath(settings.defaultArchiveFolder, primaryRoot), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    content = { Text("Store New Archives In", fontWeight = FontWeight.SemiBold) }
+                )
             }
         }
+    }
+
+    if (pickingHomeFolder) {
+        StrataVisualPathPickerDialog(
+            mode = StrataPickerMode.PROTECT,
+            initialPath = settings.homeFolder.ifBlank { primaryRoot },
+            primaryRoot = primaryRoot,
+            selectedPaths = setOf(settings.homeFolder),
+            onTogglePath = { path ->
+                onUpdate { it.copy(homeFolder = path) }
+                pickingHomeFolder = false
+            },
+            onDismiss = { pickingHomeFolder = false }
+        )
+    }
+
+    if (pickingArchiveFolder) {
+        StrataVisualPathPickerDialog(
+            mode = StrataPickerMode.PROTECT,
+            initialPath = settings.defaultArchiveFolder.ifBlank { primaryRoot },
+            primaryRoot = primaryRoot,
+            selectedPaths = setOf(settings.defaultArchiveFolder),
+            onTogglePath = { path ->
+                onUpdate { it.copy(defaultArchiveFolder = path) }
+                pickingArchiveFolder = false
+            },
+            onDismiss = { pickingArchiveFolder = false }
+        )
     }
 }
 
@@ -765,6 +790,9 @@ private fun GeneralSettingsSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSettings) -> AppSettings) -> Unit) {
+    val primaryRoot = remember { Environment.getExternalStorageDirectory().absolutePath }
+    var pickingBgPath by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         // Color & Theme
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -882,21 +910,25 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                     }
                 }
                 if (settings.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE) {
-                    SegmentedOptionBlock(
-                        index = 3,
-                        count = bgCount,
-                        title = "Custom Background Path",
-                        subtitle = if (settings.customBackgroundPath.isNotBlank()) formatFriendlyPath(settings.customBackgroundPath) else "No image selected"
-                    ) {
-                        OutlinedTextField(
-                            value = settings.customBackgroundPath,
-                            onValueChange = { v -> onUpdate { it.copy(customBackgroundPath = v) } },
-                            label = { Text("Image path") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    SegmentedListItem(
+                        onClick = { pickingBgPath = true },
+                        shapes = ListItemDefaults.segmentedShapes(3, bgCount),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        leadingContent = {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        supportingContent = {
+                            Text(
+                                text = if (settings.customBackgroundPath.isNotBlank()) formatFriendlyPath(settings.customBackgroundPath, primaryRoot) else "Tap to choose an image file",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        content = { Text("Custom Background Image", fontWeight = FontWeight.SemiBold) }
+                    )
                 }
             }
         }
@@ -1025,6 +1057,20 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                 )
             )
         }
+    }
+
+    if (pickingBgPath) {
+        StrataVisualPathPickerDialog(
+            mode = StrataPickerMode.PROTECT,
+            initialPath = settings.customBackgroundPath.ifBlank { primaryRoot },
+            primaryRoot = primaryRoot,
+            selectedPaths = if (settings.customBackgroundPath.isNotBlank()) setOf(settings.customBackgroundPath) else emptySet(),
+            onTogglePath = { path ->
+                onUpdate { it.copy(customBackgroundPath = path) }
+                pickingBgPath = false
+            },
+            onDismiss = { pickingBgPath = false }
+        )
     }
 }
 
