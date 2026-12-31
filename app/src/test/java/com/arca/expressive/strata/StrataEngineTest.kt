@@ -144,11 +144,34 @@ class StrataEngineTest {
             appCacheProvider = fakeCacheProvider
         )
 
+        // Default: protected folders and files are skipped completely
+        val skippedResult = engine.scanReclaimables(
+            rootPath = root.absolutePath,
+            staleDaysThreshold = 90,
+            userProtectedPaths = setOf(userProtected.absolutePath),
+            primaryRoot = root.absolutePath,
+            nowMillis = now
+        )
+        assertFalse(
+            "Protected folder temp item must be skipped by default",
+            skippedResult.items.any { it.path == protectedTemp.absolutePath }
+        )
+        assertFalse(
+            "Protected personal PDF must be skipped by default",
+            skippedResult.items.any { it.path == stalePersonalPdf.absolutePath }
+        )
+        assertFalse(
+            "Protected personal video must be skipped by default",
+            skippedResult.items.any { it.path == largeVideo.absolutePath }
+        )
+
+        // Opt-in: when includeProtectedFolders = true, protected items are reported but NEVER auto-selected
         val result = engine.scanReclaimables(
             rootPath = root.absolutePath,
             staleDaysThreshold = 90,
             userProtectedPaths = setOf(userProtected.absolutePath),
             primaryRoot = root.absolutePath,
+            includeProtectedFolders = true,
             nowMillis = now
         )
 
