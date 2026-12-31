@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `sevenZMethod`, `sevenZSolidMode`, and `useArchiveFolder` / `defaultArchiveFolder` are now applied in `compressNodeQuick` and `openCreateArchiveSheetForNodes`.
   - `showFavoritesPanel` now toggles the Pinned Bookmarks section in `QuickJumpSheet` (**Super**).
 - **Live SQLite Search Index Hooks**: `BrowserViewModel` now calls `SearchIndexStore.upsertSingleFile()` and `removePath()` directly after creating folders/files, renaming, and deleting so indexed search results stay immediately up to date.
+- **Bengali (বাংলা) Localization**: Added `values-bn/strings.xml` (45 translated strings matching `values/strings.xml`) and live locale switching in `ArcaTheme`, trimming the Language picker to real supported options (**System**, **English**, **বাংলা**).
+- **Interactive Paste & File Icon Themes**: Wired `interactivePaste` into `BrowserViewModel.pasteClipboard()` and `fileIconTheme` (`TONAL` / `COLORFUL` / `OUTLINED` / `MINIMAL`) into `SegmentedFileRow`.
 - **Visual Pickers Across All Settings Paths**: Replaced the remaining raw `OutlinedTextField` path inputs (**Home Folder**, **Store New Archives In**, and **Custom Background Image**) in `SettingsHubScreen` with the shared `StrataVisualPathPickerDialog`.
 
 ### Fixed
