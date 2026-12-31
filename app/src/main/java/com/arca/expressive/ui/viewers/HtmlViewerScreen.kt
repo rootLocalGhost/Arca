@@ -59,7 +59,16 @@ fun HtmlViewerScreen(
                 val f = File(node.path)
                 val maxBytes = 2 * 1024 * 1024
                 if (f.length() > maxBytes) {
-                    f.inputStream().use { it.readNBytes(maxBytes).decodeToString() }
+                    f.inputStream().use { input ->
+                        val buf = ByteArray(maxBytes)
+                        var offset = 0
+                        while (offset < maxBytes) {
+                            val read = input.read(buf, offset, maxBytes - offset)
+                            if (read <= 0) break
+                            offset += read
+                        }
+                        buf.decodeToString(endIndex = offset)
+                    }
                 } else {
                     f.readText()
                 }
