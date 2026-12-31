@@ -5,6 +5,21 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-hotfix] - 2026-12-31
+
+### Fixed
+- **Bangla (`bn`) Locale Crash**: Removed the `LocalContext` override in `ArcaTheme` (which broke Hilt `hiltViewModel()` / `Activity` lookups when opening Settings after selecting Bengali). Replaced it with a dedicated `LocalArcaLocaleResources` + `arcaString()` helper so in-app language switching works cleanly without crashing.
+- **PDF Viewer Memory Safety**: Fixed `PdfViewerScreen` eagerly pre-rendering up to 80 full-resolution bitmaps into RAM; replaced with lazy on-demand rendering backed by a mutex-guarded 6-page `LruCache`.
+
+### Changed
+- **Top-Right Progress & Indexing Indicator**: Moved active operation progress (compress/extract/copy/move with Pause/Resume/Cancel menu) and background search indexing status directly into the top-right corner of the `TopAppBar` (where **Arca** appears), freeing vertical UI space.
+- **Refined Built-In Viewers**:
+  - **PDF**: Lazy page cache, page counter + file size subtitle, elevated page cards, and floating zoom pill (`-` / `100%` / `+`).
+  - **DOCX**: Word count + size subtitle, `A-` / `A+` font-size buttons, styled heading hierarchy, and comfortable reading measure.
+  - **HTML**: Offline sandbox subtitle, reload button, `useWideViewPort` + `loadWithOverviewMode`.
+  - **Audio**: Non-blocking `prepareAsync()`, loading spinner, loop toggle, playback speed cycle (`1x`–`2x`), and elapsed/remaining time readouts.
+  - **Video**: Tap-to-toggle immersive top bar, file size subtitle, and playback error fallback message.
+
 ## [3.0.0] - 2026-12-31
 
 ### Added

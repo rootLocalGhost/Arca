@@ -30,8 +30,15 @@ val semverParts = if (!versionOverride.isNullOrBlank()) {
 val vMajor = semverParts.getOrNull(0)?.toIntOrNull() ?: 1
 val vMinor = semverParts.getOrNull(1)?.toIntOrNull() ?: 0
 val vPatch = semverParts.getOrNull(2)?.toIntOrNull() ?: 0
-val computedVersionName = "$vMajor.$vMinor.$vPatch"
-val computedVersionCode = vMajor * 10000 + vMinor * 100 + vPatch
+val vSuffix = if (!versionOverride.isNullOrBlank()) {
+    val dash = versionOverride.indexOf('-')
+    if (dash >= 0) versionOverride.substring(dash) else ""
+} else {
+    versionProps.getProperty("VERSION_SUFFIX", "")
+}
+val vCodeOffset = versionProps.getProperty("VERSION_CODE_OFFSET", "0").toIntOrNull() ?: 0
+val computedVersionName = "$vMajor.$vMinor.$vPatch$vSuffix"
+val computedVersionCode = vMajor * 10000 + vMinor * 100 + vPatch + vCodeOffset
 
 android {
     namespace = "com.arca.expressive"
