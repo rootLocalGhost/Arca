@@ -85,11 +85,19 @@ import com.arca.expressive.BuildConfig
 import com.arca.expressive.data.AppSettings
 import com.arca.expressive.data.ArchiveTapBehavior
 import com.arca.expressive.data.BackBehavior
+import com.arca.expressive.data.BackgroundStyle
 import com.arca.expressive.data.ContrastLevel
+import com.arca.expressive.data.ExternalArchiveAction
+import com.arca.expressive.data.FileIconTheme
+import com.arca.expressive.data.FileTapBehavior
 import com.arca.expressive.data.FolderStyle
+import com.arca.expressive.data.FontScaleOption
 import com.arca.expressive.data.ListDensity
 import com.arca.expressive.data.OverwritePolicy
+import com.arca.expressive.data.RootAccessType
+import com.arca.expressive.data.SevenZMethod
 import com.arca.expressive.data.SortField
+import com.arca.expressive.data.ToolbarTintMode
 import com.arca.expressive.search.SearchIndexStats
 import com.arca.expressive.storage.ShizukuStatus
 import com.arca.expressive.ui.components.ArcaDynamicLogo
@@ -644,9 +652,21 @@ private fun GeneralSettingsSection(
 
         // Navigation & Archive Actions
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionHeader("Navigation & Archive Actions")
+            SettingsSectionHeader("Opening & Navigation Actions")
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                SegmentedOptionBlock(index = 0, count = 3, title = "Single-Tap Archive Behavior") {
+                SegmentedOptionBlock(index = 0, count = 5, title = "External Archive Opening Action", subtitle = "When opening an archive from another app") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ExternalArchiveAction.entries.forEach { act ->
+                            FilterChip(
+                                selected = settings.externalArchiveAction == act,
+                                onClick = { onUpdate { it.copy(externalArchiveAction = act) } },
+                                label = { Text(act.name.replace('_', ' ').lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                SegmentedOptionBlock(index = 1, count = 5, title = "Archive Opening Action", subtitle = "Single-tap inside Arca") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         ArchiveTapBehavior.entries.forEach { b ->
                             FilterChip(
@@ -658,7 +678,19 @@ private fun GeneralSettingsSection(
                         }
                     }
                 }
-                SegmentedOptionBlock(index = 1, count = 3, title = "Overwrite Conflict Policy") {
+                SegmentedOptionBlock(index = 2, count = 5, title = "File Opening Action", subtitle = "Built-in viewers vs. system apps") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FileTapBehavior.entries.forEach { f ->
+                            FilterChip(
+                                selected = settings.fileTapBehavior == f,
+                                onClick = { onUpdate { it.copy(fileTapBehavior = f) } },
+                                label = { Text(f.name.replace('_', ' ').lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                SegmentedOptionBlock(index = 3, count = 5, title = "Overwrite Confirmation Policy") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OverwritePolicy.entries.forEach { p ->
                             FilterChip(
@@ -670,7 +702,7 @@ private fun GeneralSettingsSection(
                         }
                     }
                 }
-                SegmentedOptionBlock(index = 2, count = 3, title = "Back Navigation Behavior") {
+                SegmentedOptionBlock(index = 4, count = 5, title = "Back Button Action") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         BackBehavior.entries.forEach { b ->
                             FilterChip(
@@ -685,19 +717,43 @@ private fun GeneralSettingsSection(
             }
         }
 
-        // Safety & Defaults
+        // Safety & Archive Storage
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionHeader("Safety & Defaults")
+            SettingsSectionHeader("Safety & Archive Storage")
             SegmentedSwitchGroup(
                 items = listOf(
-                    SwitchEntry("Confirm before aborting jobs", "Ask before cancelling active tasks", settings.confirmAbort) { v ->
+                    SwitchEntry("Confirm before aborting jobs", "Ask before cancelling active tasks (turn off to avoid confirmation)", settings.confirmAbort) { v ->
                         onUpdate { it.copy(confirmAbort = v) }
                     },
                     SwitchEntry("Delete source after compression", "Default toggle in Create Archive", settings.deleteAfterCompressionDefault) { v ->
                         onUpdate { it.copy(deleteAfterCompressionDefault = v) }
+                    },
+                    SwitchEntry("Interactive paste", "Preview destination & conflicts before pasting", settings.interactivePaste) { v ->
+                        onUpdate { it.copy(interactivePaste = v) }
+                    },
+                    SwitchEntry("Use a folder to store archives", "Save newly created archives to a dedicated folder", settings.useArchiveFolder) { v ->
+                        onUpdate { it.copy(useArchiveFolder = v) }
                     }
                 )
             )
+            if (settings.useArchiveFolder) {
+                SegmentedOptionBlock(
+                    index = 0,
+                    count = 1,
+                    title = "Store New Archives In",
+                    subtitle = formatFriendlyPath(settings.defaultArchiveFolder)
+                ) {
+                    OutlinedTextField(
+                        value = settings.defaultArchiveFolder,
+                        onValueChange = { v -> onUpdate { it.copy(defaultArchiveFolder = v) } },
+                        label = { Text("Archives folder") },
+                        leadingIcon = { Icon(Icons.Rounded.Folder, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
     }
 }
@@ -784,11 +840,84 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
             }
         }
 
-        // Folders & Thumbnails
+        // Language, Toolbar & Background
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionHeader("Folders & Density")
+            SettingsSectionHeader("Language, Toolbar & Background")
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                SegmentedOptionBlock(index = 0, count = 6, title = "Folder Icon Style") {
+                val bgCount = if (settings.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE) 4 else 3
+                SegmentedOptionBlock(index = 0, count = bgCount, title = "Language") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("System" to "SYSTEM", "English" to "en", "বাংলা" to "bn", "हिन्दी" to "hi", "Español" to "es", "Português" to "pt", "Русский" to "ru", "Bahasa" to "id").forEach { (label, code) ->
+                            FilterChip(
+                                selected = settings.appLanguage == code,
+                                onClick = { onUpdate { it.copy(appLanguage = code) } },
+                                label = { Text(label) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                SegmentedOptionBlock(index = 1, count = bgCount, title = "Toolbar Color") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToolbarTintMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.toolbarTintMode == mode,
+                                onClick = { onUpdate { it.copy(toolbarTintMode = mode) } },
+                                label = { Text(mode.name.replace('_', ' ').lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                SegmentedOptionBlock(index = 2, count = bgCount, title = "Background") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        BackgroundStyle.entries.forEach { st ->
+                            FilterChip(
+                                selected = settings.backgroundStyle == st,
+                                onClick = { onUpdate { it.copy(backgroundStyle = st) } },
+                                label = { Text(st.name.replace('_', ' ').lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                if (settings.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE) {
+                    SegmentedOptionBlock(
+                        index = 3,
+                        count = bgCount,
+                        title = "Custom Background Path",
+                        subtitle = if (settings.customBackgroundPath.isNotBlank()) formatFriendlyPath(settings.customBackgroundPath) else "No image selected"
+                    ) {
+                        OutlinedTextField(
+                            value = settings.customBackgroundPath,
+                            onValueChange = { v -> onUpdate { it.copy(customBackgroundPath = v) } },
+                            label = { Text("Image path") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+
+        // Folders, Icons & Sizing
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionHeader("Icons, Sizing & Thumbnails")
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                SegmentedOptionBlock(index = 0, count = 8, title = "File Icon Theme") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FileIconTheme.entries.forEach { th ->
+                            FilterChip(
+                                selected = settings.fileIconTheme == th,
+                                onClick = { onUpdate { it.copy(fileIconTheme = th) } },
+                                label = { Text(th.name.lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                SegmentedOptionBlock(index = 1, count = 8, title = "Folder Icon Theme") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FolderStyle.entries.forEach { st ->
                             FilterChip(
@@ -800,7 +929,7 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                         }
                     }
                 }
-                SegmentedOptionBlock(index = 1, count = 6, title = "Folder Tint") {
+                SegmentedOptionBlock(index = 2, count = 8, title = "Folder Tint") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PresetSeeds.forEach { (name, argb) ->
                             val selected = settings.folderTintArgb == argb
@@ -819,7 +948,7 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                         }
                     }
                 }
-                SegmentedOptionBlock(index = 2, count = 6, title = "List Density") {
+                SegmentedOptionBlock(index = 3, count = 8, title = "List Item Size") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ListDensity.entries.forEach { d ->
                             FilterChip(
@@ -831,9 +960,21 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                         }
                     }
                 }
+                SegmentedOptionBlock(index = 4, count = 8, title = "Font Size") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FontScaleOption.entries.forEach { fs ->
+                            FilterChip(
+                                selected = settings.fontScale == fs,
+                                onClick = { onUpdate { it.copy(fontScale = fs) } },
+                                label = { Text(fs.name.lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
                 SegmentedListItem(
                     onClick = { onUpdate { it.copy(matchThemeFolderColor = !it.matchThemeFolderColor) } },
-                    shapes = ListItemDefaults.segmentedShapes(3, 6),
+                    shapes = ListItemDefaults.segmentedShapes(5, 8),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     supportingContent = { Text("Use active theme primary tint for folders") },
                     trailingContent = { Switch(checked = settings.matchThemeFolderColor, onCheckedChange = { v -> onUpdate { it.copy(matchThemeFolderColor = v) } }) },
@@ -841,7 +982,7 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                 )
                 SegmentedListItem(
                     onClick = { onUpdate { it.copy(showThumbnails = !it.showThumbnails) } },
-                    shapes = ListItemDefaults.segmentedShapes(4, 6),
+                    shapes = ListItemDefaults.segmentedShapes(6, 8),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     supportingContent = { Text("Render image & video previews in list & grid") },
                     trailingContent = { Switch(checked = settings.showThumbnails, onCheckedChange = { v -> onUpdate { it.copy(showThumbnails = v) } }) },
@@ -849,7 +990,7 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
                 )
                 SegmentedListItem(
                     onClick = { onUpdate { it.copy(showApkIcons = !it.showApkIcons) } },
-                    shapes = ListItemDefaults.segmentedShapes(5, 6),
+                    shapes = ListItemDefaults.segmentedShapes(7, 8),
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     supportingContent = { Text("Decode app icons for .apk files") },
                     trailingContent = { Switch(checked = settings.showApkIcons, onCheckedChange = { v -> onUpdate { it.copy(showApkIcons = v) } }) },
@@ -860,14 +1001,23 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
 
         // Workspace & Motion
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionHeader("Workspace & Motion")
+            SettingsSectionHeader("Workspace, FAB & Motion")
             SegmentedSwitchGroup(
                 items = listOf(
                     SwitchEntry("Animations & transitions", "Spring motion, logo animation & tab fades (off = instant)", settings.animationsEnabled, Icons.Rounded.Bolt) { v ->
                         onUpdate { it.copy(animationsEnabled = v) }
                     },
-                    SwitchEntry("Bottom floating navigation pill", "Super, Search & Create bar", settings.bottomNavigationPill) { v ->
+                    SwitchEntry("Fast scrolling", "Show quick-scrub scrollbar in long folders", settings.fastScrollingEnabled) { v ->
+                        onUpdate { it.copy(fastScrollingEnabled = v) }
+                    },
+                    SwitchEntry("Favorites panel", "Show pinned bookmarks for quick access", settings.showFavoritesPanel) { v ->
+                        onUpdate { it.copy(showFavoritesPanel = v) }
+                    },
+                    SwitchEntry("Floating action buttons", "Show bottom pill bar (Super, Search & +)", settings.bottomNavigationPill) { v ->
                         onUpdate { it.copy(bottomNavigationPill = v) }
+                    },
+                    SwitchEntry("Semi-transparent FAB", "Slightly translucent floating controls", settings.semiTransparentFab) { v ->
+                        onUpdate { it.copy(semiTransparentFab = v) }
                     },
                     SwitchEntry("Two-tab dual pane layout", "Side-by-side or swipeable tabs", settings.twoTabLayout) { v ->
                         onUpdate { it.copy(twoTabLayout = v) }
@@ -992,6 +1142,48 @@ private fun ArchiveEngineSettingsSection(settings: AppSettings, onUpdate: ((AppS
                         steps = 8
                     )
                 }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionHeader("7z Options & Performance")
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                SegmentedOptionBlock(index = 0, count = 4, title = "7z Compression Method") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SevenZMethod.entries.forEach { method ->
+                            FilterChip(
+                                selected = settings.sevenZMethod == method,
+                                onClick = { onUpdate { it.copy(sevenZMethod = method) } },
+                                label = { Text(method.name) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                SegmentedListItem(
+                    onClick = { onUpdate { it.copy(sevenZSolidMode = !it.sevenZSolidMode) } },
+                    shapes = ListItemDefaults.segmentedShapes(1, 4),
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    supportingContent = { Text("Group similar files for higher compression ratio") },
+                    trailingContent = { Switch(checked = settings.sevenZSolidMode, onCheckedChange = { v -> onUpdate { it.copy(sevenZSolidMode = v) } }) },
+                    content = { Text("7z solid mode", fontWeight = FontWeight.SemiBold) }
+                )
+                SegmentedListItem(
+                    onClick = { onUpdate { it.copy(forceAllCompressionLevels = !it.forceAllCompressionLevels) } },
+                    shapes = ListItemDefaults.segmentedShapes(2, 4),
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    supportingContent = { Text("Allow Ultra levels regardless of available RAM") },
+                    trailingContent = { Switch(checked = settings.forceAllCompressionLevels, onCheckedChange = { v -> onUpdate { it.copy(forceAllCompressionLevels = v) } }) },
+                    content = { Text("Force allow all compression levels", fontWeight = FontWeight.SemiBold) }
+                )
+                SegmentedListItem(
+                    onClick = { onUpdate { it.copy(combineOpsByPipe = !it.combineOpsByPipe) } },
+                    shapes = ListItemDefaults.segmentedShapes(3, 4),
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    supportingContent = { Text("Stream tar → gz/xz/zst via pipe without temp files") },
+                    trailingContent = { Switch(checked = settings.combineOpsByPipe, onCheckedChange = { v -> onUpdate { it.copy(combineOpsByPipe = v) } }) },
+                    content = { Text("Combine operations by pipe", fontWeight = FontWeight.SemiBold) }
+                )
             }
         }
 
@@ -1240,13 +1432,35 @@ private fun PrivilegedSettingsSection(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSectionHeader("Privileged Backends")
-            SegmentedSwitchGroup(
-                items = listOf(
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                SegmentedOptionBlock(index = 0, count = 6, title = "Type of Root Access") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RootAccessType.entries.forEach { rt ->
+                            FilterChip(
+                                selected = settings.rootAccessType == rt,
+                                onClick = { onUpdate { it.copy(rootAccessType = rt) } },
+                                label = { Text(rt.name.lowercase().replaceFirstChar { c -> c.uppercase() }) },
+                                shape = CircleShape
+                            )
+                        }
+                    }
+                }
+                val privToggles = listOf(
                     SwitchEntry(
-                        "Android/data & Android/obb Bridge",
+                        "Use for Android/data & Android/obb",
                         "Use Shizuku Binder FD bridge for scoped folders",
                         settings.shizukuBridgeEnabled
                     ) { v -> onUpdate { it.copy(shizukuBridgeEnabled = v) } },
+                    SwitchEntry(
+                        "Privileged file operations",
+                        "Allow create, rename, copy, move & delete via Shizuku/Root",
+                        settings.privilegedFileOps
+                    ) { v -> onUpdate { it.copy(privilegedFileOps = v) } },
+                    SwitchEntry(
+                        "Fix SELinux context",
+                        "Run restorecon after writes to protected/system partitions",
+                        settings.fixSelinuxContext
+                    ) { v -> onUpdate { it.copy(fixSelinuxContext = v) } },
                     SwitchEntry(
                         "Allow root directory traversal",
                         "Navigate above /storage/emulated/0 via Shizuku",
@@ -1258,7 +1472,17 @@ private fun PrivilegedSettingsSection(
                         settings.rootFallbackEnabled
                     ) { v -> onUpdate { it.copy(rootFallbackEnabled = v) } }
                 )
-            )
+                privToggles.forEachIndexed { idx, entry ->
+                    SegmentedListItem(
+                        onClick = { entry.onChange(!entry.checked) },
+                        shapes = ListItemDefaults.segmentedShapes(idx + 1, 6),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        supportingContent = entry.subtitle?.let { { Text(it) } },
+                        trailingContent = { Switch(checked = entry.checked, onCheckedChange = entry.onChange) },
+                        content = { Text(entry.title, fontWeight = FontWeight.SemiBold) }
+                    )
+                }
+            }
         }
     }
 }

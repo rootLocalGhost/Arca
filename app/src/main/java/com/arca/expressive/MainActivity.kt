@@ -213,7 +213,12 @@ class MainActivity : ComponentActivity() {
         if (node.isApk) {
             browserViewModel.openApkInspector(node)
         } else {
-            browserViewModel.openArchiveInPlace(node)
+            when (browserViewModel.settings.value.externalArchiveAction) {
+                com.arca.expressive.data.ExternalArchiveAction.OPEN_IN_PLACE -> browserViewModel.openArchiveInPlace(node)
+                com.arca.expressive.data.ExternalArchiveAction.SHOW_MENU -> browserViewModel.onNodeClicked(node)
+                com.arca.expressive.data.ExternalArchiveAction.EXTRACT_HERE -> browserViewModel.extractHere(node)
+                com.arca.expressive.data.ExternalArchiveAction.EXTRACT_SUBFOLDER -> browserViewModel.extractToSubfolder(node)
+            }
         }
     }
 }
