@@ -66,6 +66,7 @@ fun QuickJumpSheet(
     currentPath: String,
     recentPaths: List<String>,
     bookmarks: Set<String>,
+    showFavoritesPanel: Boolean = true,
     trashCount: Int = 0,
     isCurrentProtected: Boolean = false,
     isCurrentSystemProtected: Boolean = false,
@@ -411,7 +412,7 @@ fun QuickJumpSheet(
             }
 
             // Pinned Bookmarks
-            if (bookmarks.isNotEmpty()) {
+            if (showFavoritesPanel && bookmarks.isNotEmpty()) {
                 Spacer(Modifier.height(2.dp))
                 Text("Pinned Bookmarks", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 val bList = bookmarks.toList().sorted()

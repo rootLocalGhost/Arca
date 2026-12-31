@@ -11,9 +11,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.arca.expressive.data.AppSettings
+import com.arca.expressive.data.BackgroundStyle
+import com.arca.expressive.data.FontScaleOption
 
 val ExpressiveShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -60,17 +65,36 @@ fun ArcaTheme(
         )
     }
 
-    val colorScheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val baseScheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         applyContrast(rawScheme, darkTheme, settings.contrastLevel)
     } else {
         rawScheme
     }
 
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        motionScheme = if (settings.animationsEnabled) MotionScheme.expressive() else SnappyMotionScheme,
-        shapes = ExpressiveShapes,
-        typography = ExpressiveTypography,
-        content = content
+    val colorScheme = when (settings.backgroundStyle) {
+        BackgroundStyle.ELEVATED -> baseScheme.copy(background = baseScheme.surfaceContainerLow)
+        BackgroundStyle.PURE_SURFACE -> baseScheme.copy(background = baseScheme.surface)
+        else -> baseScheme
+    }
+
+    val fontScaleMultiplier = when (settings.fontScale) {
+        FontScaleOption.SMALL -> 0.88f
+        FontScaleOption.NORMAL -> 1.0f
+        FontScaleOption.LARGE -> 1.14f
+    }
+    val currentDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale * fontScaleMultiplier
     )
+
+    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            motionScheme = if (settings.animationsEnabled) MotionScheme.expressive() else SnappyMotionScheme,
+            shapes = ExpressiveShapes,
+            typography = ExpressiveTypography,
+            content = content
+        )
+    }
 }

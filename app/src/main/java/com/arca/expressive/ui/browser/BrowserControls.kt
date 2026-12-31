@@ -511,15 +511,17 @@ fun FloatingPastePill(
     clipboard: ClipboardState,
     onPaste: () -> Unit,
     onDismiss: () -> Unit,
+    semiTransparent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isMove = clipboard.mode == ClipboardMode.MOVE
     val count = clipboard.items.size
-    val containerColor = if (isMove) {
+    val alphaFactor = if (semiTransparent) 0.78f else 1f
+    val containerColor = (if (isMove) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
         MaterialTheme.colorScheme.primaryContainer
-    }
+    }).copy(alpha = alphaFactor)
     val contentColor = if (isMove) {
         MaterialTheme.colorScheme.onSecondaryContainer
     } else {
@@ -655,13 +657,14 @@ fun BottomExpressivePill(
     onNewFolder: () -> Unit,
     onNewFile: () -> Unit,
     onNewArchive: () -> Unit,
+    semiTransparent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var createMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (semiTransparent) 0.78f else 1f),
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = modifier

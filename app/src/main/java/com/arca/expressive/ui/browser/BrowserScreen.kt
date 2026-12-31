@@ -216,18 +216,46 @@ fun BrowserScreen(
                     },
                     actions = {
                         if (isAtInternalRoot) {
+                            val titleTint = when (settings.toolbarTintMode) {
+                                com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.onPrimary
+                                com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.onPrimaryContainer
+                                com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.primary
+                            }
                             Text(
                                 text = "Arca",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = titleTint,
                                 modifier = Modifier.padding(end = 16.dp)
                             )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                        containerColor = when (settings.toolbarTintMode) {
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.primaryContainer
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.primary
+                            com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        scrolledContainerColor = when (settings.toolbarTintMode) {
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.primaryContainer
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.primary
+                            com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        titleContentColor = when (settings.toolbarTintMode) {
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.onPrimaryContainer
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.onPrimary
+                            com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.onSurface
+                        },
+                        navigationIconContentColor = when (settings.toolbarTintMode) {
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.onPrimaryContainer
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.onPrimary
+                            com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.onSurface
+                        },
+                        actionIconContentColor = when (settings.toolbarTintMode) {
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY_CONTAINER -> MaterialTheme.colorScheme.onPrimaryContainer
+                            com.arca.expressive.data.ToolbarTintMode.PRIMARY -> MaterialTheme.colorScheme.onPrimary
+                            com.arca.expressive.data.ToolbarTintMode.SURFACE -> MaterialTheme.colorScheme.onSurface
+                        }
                     )
                 )
 
@@ -514,6 +542,7 @@ fun BrowserScreen(
                             clipboard = clip,
                             onPaste = { viewModel.pasteClipboard(activePaneIdx) },
                             onDismiss = { viewModel.clearClipboardAndSelection(activePaneIdx) },
+                            semiTransparent = settings.semiTransparentFab,
                             modifier = Modifier.padding(end = 16.dp, bottom = 4.dp)
                         )
                     }
@@ -592,6 +621,7 @@ fun BrowserScreen(
                                 newItemDialogType = "FILE"
                             },
                             onNewArchive = { viewModel.openCreateArchiveSheet(activePaneIdx) },
+                            semiTransparent = settings.semiTransparentFab,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                         else -> Spacer(Modifier.height(0.dp))

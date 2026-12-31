@@ -656,6 +656,7 @@ private fun MainAppHost(
                 currentPath = curPath,
                 recentPaths = recentPaths,
                 bookmarks = settings.pinnedBookmarks,
+                showFavoritesPanel = settings.showFavoritesPanel,
                 trashCount = trashItems.size,
                 isCurrentProtected = isUserProtected,
                 isCurrentSystemProtected = isSystemProtected,
