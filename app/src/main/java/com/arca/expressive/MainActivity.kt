@@ -640,16 +640,22 @@ private fun MainAppHost(
         ActiveSheet.QuickJump -> {
             val recentPaths by browserViewModel.recentPaths.collectAsStateWithLifecycle()
             val trashItems by browserViewModel.trashItems.collectAsStateWithLifecycle()
-            val curPath = panes.getOrNull(activePaneIdx)?.currentPath
-                ?: Environment.getExternalStorageDirectory().absolutePath
+            val primaryRoot = Environment.getExternalStorageDirectory().absolutePath
+            val curPath = panes.getOrNull(activePaneIdx)?.currentPath ?: primaryRoot
+            val isUserProtected = curPath in settings.protectedPaths
+            val isSystemProtected = !isUserProtected &&
+                PathProtectionPolicy.isProtected(curPath, settings.protectedPaths, primaryRoot)
             QuickJumpSheet(
                 currentPath = curPath,
                 recentPaths = recentPaths,
                 bookmarks = settings.pinnedBookmarks,
                 trashCount = trashItems.size,
+                isCurrentProtected = isUserProtected,
+                isCurrentSystemProtected = isSystemProtected,
                 shizukuReady = shizukuStatus.isReady,
                 onSelectPath = { path -> browserViewModel.navigateToPath(path) },
                 onToggleBookmark = { path -> browserViewModel.toggleBookmark(path) },
+                onToggleProtect = { path -> browserViewModel.toggleProtectedPath(path) },
                 onClearRecentPaths = { browserViewModel.clearRecentPaths() },
                 onOpenTrash = { browserViewModel.openTrash() },
                 onOpenAnalyzer = { browserViewModel.openStrata(activePaneIdx) },

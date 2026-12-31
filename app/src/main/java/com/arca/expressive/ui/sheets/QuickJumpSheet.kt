@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.arca.expressive.ui.util.formatFriendlyPath
 import java.io.File
 
 private data class SmartShortcut(
@@ -66,9 +67,12 @@ fun QuickJumpSheet(
     recentPaths: List<String>,
     bookmarks: Set<String>,
     trashCount: Int = 0,
+    isCurrentProtected: Boolean = false,
+    isCurrentSystemProtected: Boolean = false,
     shizukuReady: Boolean,
     onSelectPath: (String) -> Unit,
     onToggleBookmark: (String) -> Unit,
+    onToggleProtect: (String) -> Unit = {},
     onClearRecentPaths: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
     onOpenAnalyzer: () -> Unit,
@@ -139,7 +143,7 @@ fun QuickJumpSheet(
                 }
             }
 
-            // Quick Action Row: Bookmark current folder + Trash / Recycle Bin
+            // Quick Action Row: Bookmark current folder + Protect current folder + Trash
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -154,10 +158,10 @@ fun QuickJumpSheet(
                     },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = if (isCurrentBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
@@ -169,10 +173,60 @@ fun QuickJumpSheet(
                             }
                         )
                         Text(
-                            text = if (isCurrentBookmarked) "Bookmarked" else "Bookmark\nFolder",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = if (isCurrentBookmarked) "Bookmarked" else "Bookmark",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = if (isCurrentBookmarked) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                }
+
+                val protectedActive = isCurrentProtected || isCurrentSystemProtected
+                Surface(
+                    onClick = {
+                        if (!isCurrentSystemProtected) {
+                            onToggleProtect(currentPath)
+                        }
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (protectedActive) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Security,
+                            contentDescription = null,
+                            tint = if (protectedActive) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                        Text(
+                            text = when {
+                                isCurrentSystemProtected -> "Protected*"
+                                isCurrentProtected -> "Protected"
+                                else -> "Protect"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (protectedActive) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurface
@@ -190,10 +244,10 @@ fun QuickJumpSheet(
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
@@ -201,9 +255,11 @@ fun QuickJumpSheet(
                             tint = MaterialTheme.colorScheme.onErrorContainer
                         )
                         Text(
-                            text = if (trashCount > 0) "Trash\n($trashCount)" else "Recycle\nBin",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = if (trashCount > 0) "Trash ($trashCount)" else "Recycle Bin",
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
                     }
@@ -344,10 +400,10 @@ fun QuickJumpSheet(
                                 Icon(Icons.Rounded.History, null, tint = MaterialTheme.colorScheme.secondary)
                             },
                             supportingContent = {
-                                Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(formatFriendlyPath(path, root), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             content = {
-                                Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(File(path).name.ifEmpty { formatFriendlyPath(path, root) }, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         )
                     }
@@ -381,10 +437,10 @@ fun QuickJumpSheet(
                                 }
                             },
                             supportingContent = {
-                                Text(path, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(formatFriendlyPath(path, root), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             content = {
-                                Text(File(path).name.ifEmpty { path }, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(File(path).name.ifEmpty { formatFriendlyPath(path, root) }, fontWeight = FontWeight.Medium, maxLines = 1)
                             }
                         )
                     }
