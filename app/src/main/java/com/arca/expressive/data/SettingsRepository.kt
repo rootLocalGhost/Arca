@@ -84,6 +84,9 @@ data class AppSettings(
     // Bookmarks
     val pinnedBookmarks: Set<String> = emptySet(),
 
+    // Search Pre-Indexing
+    val searchIndexEnabled: Boolean = true,
+
     // Strata & Safeguards
     val protectedPaths: Set<String> = emptySet(),
     val excludedScanPaths: Set<String> = emptySet(),
@@ -143,6 +146,7 @@ class SettingsRepository @Inject constructor(
         val TWO_TAB_LAYOUT = booleanPreferencesKey("two_tab_layout")
         val SEARCH_BAR_POS = stringPreferencesKey("search_bar_pos")
         val BOOKMARKS = stringSetPreferencesKey("bookmarks")
+        val SEARCH_INDEX_ENABLED = booleanPreferencesKey("search_index_enabled")
         val PROTECTED_PATHS = stringSetPreferencesKey("protected_paths")
         val EXCLUDED_SCAN_PATHS = stringSetPreferencesKey("excluded_scan_paths")
         val STALE_FILE_DAYS_THRESHOLD = intPreferencesKey("stale_file_days_threshold")
@@ -197,6 +201,7 @@ class SettingsRepository @Inject constructor(
         twoTabLayout = prefs[Keys.TWO_TAB_LAYOUT] ?: false,
         searchBarPosition = prefs[Keys.SEARCH_BAR_POS]?.let { runCatching { SearchBarPosition.valueOf(it) }.getOrNull() } ?: SearchBarPosition.TOP,
         pinnedBookmarks = prefs[Keys.BOOKMARKS] ?: emptySet(),
+        searchIndexEnabled = prefs[Keys.SEARCH_INDEX_ENABLED] ?: true,
         protectedPaths = prefs[Keys.PROTECTED_PATHS] ?: emptySet(),
         excludedScanPaths = prefs[Keys.EXCLUDED_SCAN_PATHS] ?: emptySet(),
         staleFileDaysThreshold = (prefs[Keys.STALE_FILE_DAYS_THRESHOLD] ?: 90).coerceIn(1, 3650),
@@ -251,6 +256,7 @@ class SettingsRepository @Inject constructor(
             prefs[Keys.TWO_TAB_LAYOUT] = updated.twoTabLayout
             prefs[Keys.SEARCH_BAR_POS] = updated.searchBarPosition.name
             prefs[Keys.BOOKMARKS] = updated.pinnedBookmarks
+            prefs[Keys.SEARCH_INDEX_ENABLED] = updated.searchIndexEnabled
             prefs[Keys.PROTECTED_PATHS] = updated.protectedPaths
             prefs[Keys.EXCLUDED_SCAN_PATHS] = updated.excludedScanPaths
             prefs[Keys.STALE_FILE_DAYS_THRESHOLD] = updated.staleFileDaysThreshold.coerceIn(1, 3650)
@@ -311,5 +317,9 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setIncludeProtectedInCleaner(include: Boolean) {
         update { cur -> cur.copy(includeProtectedInCleaner = include) }
+    }
+
+    suspend fun setSearchIndexEnabled(enabled: Boolean) {
+        update { cur -> cur.copy(searchIndexEnabled = enabled) }
     }
 }

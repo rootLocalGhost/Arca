@@ -24,6 +24,7 @@ import com.arca.expressive.search.DeepSearchEngine
 import com.arca.expressive.search.DeepSearchQuery
 import com.arca.expressive.search.FuzzyMatcher
 import com.arca.expressive.search.NativeArchiveEntryProvider
+import com.arca.expressive.search.SearchIndexStore
 import com.arca.expressive.service.ActiveOperationState
 import com.arca.expressive.service.ArchiveJobSpec
 import com.arca.expressive.service.ArchiveOperationService
@@ -82,7 +83,8 @@ class BrowserViewModel @Inject constructor(
     private val nativeArchiveEntryProvider: NativeArchiveEntryProvider,
     private val androidApkClassifier: AndroidApkClassifier,
     private val androidInstalledPackageProvider: AndroidInstalledPackageProvider,
-    private val androidAppCacheProvider: AndroidAppCacheProvider
+    private val androidAppCacheProvider: AndroidAppCacheProvider,
+    private val searchIndexStore: SearchIndexStore
 ) : ViewModel() {
 
     private val deepSearchEngine = DeepSearchEngine(nativeArchiveEntryProvider)
@@ -282,6 +284,11 @@ class BrowserViewModel @Inject constructor(
         bindOperationService()
         viewModelScope.launch {
             val prefs = settingsRepository.settings.first()
+            if (prefs.searchIndexEnabled) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching { searchIndexStore.refreshIndex(defaultRoot, forceFull = false) }
+                }
+            }
             _panes.value = listOf(
                 PaneState(
                     paneIndex = 0,
@@ -497,6 +504,65 @@ class BrowserViewModel @Inject constructor(
                 }
                 try {
                     val hasQuery = current.searchQuery.isNotBlank()
+                    if (prefs.searchIndexEnabled && searchIndexStore.hasEntries()) {
+                        val candidates = searchIndexStore.queryCandidates(
+                            rootPath = current.currentPath,
+                            query = current.searchQuery,
+                            fileType = current.searchFileType,
+                            includeHidden = true,
+                            maxResults = 600
+                        )
+                        if (candidates.isNotEmpty()) {
+                            val indexedNodes = if (hasQuery) {
+                                candidates
+                                    .mapNotNull { entry ->
+                                        val res = FuzzyMatcher.scoreMatch(
+                                            query = current.searchQuery,
+                                            candidateName = entry.name,
+                                            candidatePath = entry.path
+                                        )
+                                        if (res.matched) entry to res.score else null
+                                    }
+                                    .sortedByDescending { it.second }
+                                    .map { (entry, _) ->
+                                        StorageNode(
+                                            id = "posix:${entry.path}",
+                                            name = entry.name,
+                                            path = entry.path,
+                                            isDirectory = entry.isDirectory,
+                                            size = entry.size,
+                                            lastModifiedMillis = entry.lastModifiedMillis,
+                                            backend = BackendKind.POSIX
+                                        )
+                                    }
+                            } else {
+                                sortNodesForPane(
+                                    items = candidates.map { entry ->
+                                        StorageNode(
+                                            id = "posix:${entry.path}",
+                                            name = entry.name,
+                                            path = entry.path,
+                                            isDirectory = entry.isDirectory,
+                                            size = entry.size,
+                                            lastModifiedMillis = entry.lastModifiedMillis,
+                                            backend = BackendKind.POSIX
+                                        )
+                                    },
+                                    pane = current,
+                                    foldersFirst = prefs.foldersFirst
+                                )
+                            }
+                            if (indexedNodes.isNotEmpty()) {
+                                updatePane(paneIndex) {
+                                    it.copy(items = indexedNodes, isLoading = false, error = null)
+                                }
+                                if (!current.searchInArchives) {
+                                    return@launch
+                                }
+                            }
+                        }
+                    }
+
                     val request = DeepSearchQuery(
                         rootPath = current.currentPath,
                         query = current.searchQuery,
