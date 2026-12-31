@@ -312,13 +312,15 @@ class StrataEngineTest {
         )
         assertEquals(setOf(aOld.absolutePath, aNew.absolutePath), oldestSel)
 
-        // KEEP_IN_PRIMARY_FOLDER: aProt is in DCIM (primary) and protected; aOld & aNew selected
+        // KEEP_IN_PRIMARY_FOLDER: both DCIM and Download are primary folders;
+        // aOld (2_000L) is newer than aProt (1_000L) so aOld is picked as keeper,
+        // aProt is protected (never selected), leaving only aNew selected.
         val primarySel = DuplicateKeepHelper.selectForDeletion(
             groups = groups,
             strategy = DuplicateKeepStrategy.KEEP_IN_PRIMARY_FOLDER,
             primaryRoot = root.absolutePath
         )
-        assertEquals(setOf(aOld.absolutePath, aNew.absolutePath), primarySel)
+        assertEquals(setOf(aNew.absolutePath), primarySel)
 
         // KEEP_SHORTEST_PATH on pure unprotected synthetic group always leaves at least 1 copy
         val synthGroup = StrataDuplicateGroup(
