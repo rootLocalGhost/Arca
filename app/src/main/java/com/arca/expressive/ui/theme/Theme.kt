@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -109,13 +110,14 @@ fun ArcaTheme(
         fontScale = currentDensity.fontScale * fontScaleMultiplier
     )
 
-    val localizedResources = remember(settings.appLanguage, context) {
+    val baseConfig = LocalConfiguration.current
+    val localizedResources = remember(settings.appLanguage, baseConfig, context) {
         if (settings.appLanguage == "SYSTEM") {
             null
         } else {
             runCatching {
                 val locale = Locale.forLanguageTag(settings.appLanguage)
-                val config = Configuration(context.resources.configuration).apply {
+                val config = Configuration(baseConfig).apply {
                     setLocale(locale)
                 }
                 context.createConfigurationContext(config).resources
