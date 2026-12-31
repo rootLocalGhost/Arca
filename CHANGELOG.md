@@ -5,6 +5,22 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-31
+
+### Added
+- **Fast, Deep, Typo-Tolerant & Archive-Aware Search**: Added `FuzzyMatcher` (Optimal String Alignment Damerau-Levenshtein typo tolerance, path-aware segment matching, wildcard globbing, and camelCase/word-boundary subsequence ranking) and parallel `DeepSearchEngine` with unlimited traversal depth, hidden `.dot` file/folder discovery, incremental batched results, and in-archive entry search (`NativeArchiveEntryProvider`, `In Archives` and `Deep` filter chips, and direct preview/open of archive search hits).
+- **Strata System Cleaner (4-Tab Redesign)**: Rebranded and overhauled Analyzer & Cleaner into **Strata** with four Material 3 Expressive tabs: **Overview** (animated multi-segment storage ring gauge, reclaimable readout, quick stat cards, and top space consumers), **Tree** (interactive folder-by-folder drill-down with breadcrumb navigation, inline proportional lime fill bars, and `Folder Tree` / `Largest Files` / `Largest Folders` views), **Cleaner** (7 expandable categories: Arca Cache, topmost empty folders, temp/log files, stale & installed APKs, uninstalled `Android/data` & `Android/obb` leftovers, configurable `30d/60d/90d/180d` old/unused files, and large files), and **Duplicates** (3-stage SHA-256 detection with `Keep Newest`, `Keep Oldest`, `Keep Shortest`, and `Keep Primary` strategies).
+- **Accidental Deletion Safeguards**: Added `PathProtectionPolicy` (protecting critical system/media folders and personal documents/media from auto-selection), `StrataReviewDeleteSheet` (requiring explicit path/count/size review and routing to Recycle Bin `.arca_trash` by default with an opt-in permanent delete switch), and user-managed Protected Paths and Excluded Scan Paths in `StrataProtectionSheet`, `SettingsHubScreen` (**Strata & Safeguards**), `FolderActionSheet`, and `FileActionSheet`.
+- **Global Animations & Transitions Toggle**: Added `animationsEnabled` (ON by default) in **Settings → Appearance → Workspace & Navigation** backed by `SnappyMotionScheme` so users can switch between expressive spring motion and instant transitions, plus disabling logo and splash animations when turned off.
+- **Unit Tests**: Added 5 JUnit 4 test suites covering `FuzzyMatcher`, `DeepSearchEngine`, `PathProtectionPolicy`, `StrataEngine`, and `TrashManager`.
+
+### Changed
+- **Strata Rebrand Across Navigation**: Replaced user-facing `"Analyzer & Cleaner"` / `"Cleaner"` labels in `QuickJumpSheet` (**Super**) and `StrataScreen` with **Strata**.
+- **SAF & Shizuku Search Fallback**: Added bounded recursive SAF/Shizuku directory search with `FuzzyMatcher` ranking and location hints in `SegmentedFileRow`.
+
+### Fixed
+- **Compile & Nullability Fixes**: Added missing `@Composable` annotation on `categoryVisuals`, moved its call inside `LazyListScope.item`, added safe `OsaScratch` fallback in `FuzzyMatcher`, removed redundant Elvis on non-null `packageName` in `AndroidStrataAdapters`, and switched `TrashScreen` to `Icons.AutoMirrored.Rounded.InsertDriveFile`.
+
 ## [2.1.0] - 2026-12-29
 
 ### Added
