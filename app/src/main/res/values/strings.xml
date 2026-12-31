@@ -3,4 +3,54 @@
     <string name="app_name">Arca</string>
     <string name="service_channel_name">Arca Operations</string>
     <string name="service_channel_description">Background compression, extraction, copy, move, and verification progress</string>
+
+    <!-- Common -->
+    <string name="action_back">Back</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_done">Done</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_rebuild">Rebuild</string>
+    <string name="action_grant">Grant</string>
+    <string name="internal_storage">Internal Storage</string>
+
+    <!-- Settings Hub & Categories -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Customize Arca</string>
+    <string name="settings_categories">Categories</string>
+    <string name="settings_about">About &amp; Release Notes</string>
+    <string name="settings_changelog_title">What\'s New &amp; Changelog</string>
+    <string name="settings_general_title">General</string>
+    <string name="settings_general_subtitle">Search index, startup folder &amp; defaults</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_subtitle">Arca Lime colors, contrast &amp; motion</string>
+    <string name="settings_filelist_title">File List</string>
+    <string name="settings_filelist_subtitle">Sorting, hidden files &amp; metadata</string>
+    <string name="settings_archive_title">Archive Engine</string>
+    <string name="settings_archive_subtitle">Rust threads, buffers &amp; ZIP encoding</string>
+    <string name="settings_strata_title">Strata &amp; Safeguards</string>
+    <string name="settings_strata_subtitle">Protected paths, exclusions &amp; stale age</string>
+    <string name="settings_privileged_title">Privileged Access</string>
+    <string name="settings_privileged_subtitle">Shizuku Android/data bridge &amp; Root</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System</string>
+
+    <!-- Super Menu -->
+    <string name="super_title">Super</string>
+    <string name="super_subtitle">Bookmarks, Recycle Bin, Strata, folders &amp; settings</string>
+    <string name="super_bookmark">Bookmark</string>
+    <string name="super_bookmarked">Bookmarked</string>
+    <string name="super_protect">Protect</string>
+    <string name="super_protected">Protected</string>
+    <string name="super_recycle_bin">Recycle Bin</string>
+    <string name="super_smart_folders">Smart Folders</string>
+    <string name="super_recent_locations">Recent Locations</string>
+    <string name="super_pinned_bookmarks">Pinned Bookmarks</string>
+    <string name="super_settings">Arca\nSettings</string>
+
+    <!-- Strata -->
+    <string name="strata_title">Strata</string>
+    <string name="strata_tab_overview">Overview</string>
+    <string name="strata_tab_tree">Tree</string>
+    <string name="strata_tab_cleaner">Cleaner</string>
+    <string name="strata_tab_duplicates">Duplicates</string>
 </resources>

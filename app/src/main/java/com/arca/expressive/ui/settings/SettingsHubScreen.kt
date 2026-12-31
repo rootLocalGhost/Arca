@@ -76,11 +76,13 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arca.expressive.BuildConfig
+import com.arca.expressive.R
 import com.arca.expressive.data.AppSettings
 import com.arca.expressive.data.ArchiveTapBehavior
 import com.arca.expressive.data.BackBehavior
@@ -125,6 +127,28 @@ private val ZIP_ENCODINGS = listOf(
 )
 
 @Composable
+private fun SettingsCategory.localizedTitle(): String = when (this) {
+    SettingsCategory.HUB -> stringResource(R.string.settings_title)
+    SettingsCategory.GENERAL -> stringResource(R.string.settings_general_title)
+    SettingsCategory.APPEARANCE -> stringResource(R.string.settings_appearance_title)
+    SettingsCategory.FILE_LIST -> stringResource(R.string.settings_filelist_title)
+    SettingsCategory.ARCHIVE_ENGINE -> stringResource(R.string.settings_archive_title)
+    SettingsCategory.STRATA -> stringResource(R.string.settings_strata_title)
+    SettingsCategory.PRIVILEGED -> stringResource(R.string.settings_privileged_title)
+}
+
+@Composable
+private fun SettingsCategory.localizedSubtitle(): String = when (this) {
+    SettingsCategory.HUB -> stringResource(R.string.settings_subtitle)
+    SettingsCategory.GENERAL -> stringResource(R.string.settings_general_subtitle)
+    SettingsCategory.APPEARANCE -> stringResource(R.string.settings_appearance_subtitle)
+    SettingsCategory.FILE_LIST -> stringResource(R.string.settings_filelist_subtitle)
+    SettingsCategory.ARCHIVE_ENGINE -> stringResource(R.string.settings_archive_subtitle)
+    SettingsCategory.STRATA -> stringResource(R.string.settings_strata_subtitle)
+    SettingsCategory.PRIVILEGED -> stringResource(R.string.settings_privileged_subtitle)
+}
+
+@Composable
 fun SettingsHubScreen(
     viewModel: SettingsViewModel,
     onBackToBrowser: () -> Unit
@@ -147,8 +171,8 @@ fun SettingsHubScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             MediumFlexibleTopAppBar(
-                title = { Text(category.title, fontWeight = FontWeight.Bold) },
-                subtitle = { Text(category.subtitle) },
+                title = { Text(category.localizedTitle(), fontWeight = FontWeight.Bold) },
+                subtitle = { Text(category.localizedSubtitle()) },
                 navigationIcon = {
                     IconButton(onClick = {
                         if (category == SettingsCategory.HUB) onBackToBrowser()
@@ -233,7 +257,7 @@ fun SettingsHubScreen(
                             )
                         }
                         item {
-                            SettingsSectionHeader("Categories")
+                            SettingsSectionHeader(stringResource(R.string.settings_categories))
                             Spacer(Modifier.height(8.dp))
                             val cats = listOf(
                                 Triple(SettingsCategory.GENERAL, Icons.Rounded.Tune, MaterialShapes.Cookie7Sided.toShape()),
@@ -259,14 +283,14 @@ fun SettingsHubScreen(
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         },
-                                        supportingContent = { Text(cat.subtitle) },
-                                        content = { Text(cat.title, fontWeight = FontWeight.SemiBold) }
+                                        supportingContent = { Text(cat.localizedSubtitle()) },
+                                        content = { Text(cat.localizedTitle(), fontWeight = FontWeight.SemiBold) }
                                     )
                                 }
                             }
                         }
                         item {
-                            SettingsSectionHeader("About & Release Notes")
+                            SettingsSectionHeader(stringResource(R.string.settings_about))
                             Spacer(Modifier.height(8.dp))
                             SegmentedListItem(
                                 onClick = { showChangelog = true },
@@ -286,7 +310,7 @@ fun SettingsHubScreen(
                                     )
                                 },
                                 supportingContent = { Text("View changes in v${BuildConfig.VERSION_NAME} and past releases") },
-                                content = { Text("What's New & Changelog", fontWeight = FontWeight.SemiBold) }
+                                content = { Text(stringResource(R.string.settings_changelog_title), fontWeight = FontWeight.SemiBold) }
                             )
                         }
                     }
@@ -873,9 +897,13 @@ private fun AppearanceSettingsSection(settings: AppSettings, onUpdate: ((AppSett
             SettingsSectionHeader("Language, Toolbar & Background")
             Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 val bgCount = if (settings.backgroundStyle == BackgroundStyle.CUSTOM_IMAGE) 4 else 3
-                SegmentedOptionBlock(index = 0, count = bgCount, title = "Language") {
+                SegmentedOptionBlock(index = 0, count = bgCount, title = stringResource(R.string.settings_language)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf("System" to "SYSTEM", "English" to "en", "বাংলা" to "bn", "हिन्दी" to "hi", "Español" to "es", "Português" to "pt", "Русский" to "ru", "Bahasa" to "id").forEach { (label, code) ->
+                        listOf(
+                            stringResource(R.string.settings_language_system) to "SYSTEM",
+                            "English" to "en",
+                            "বাংলা" to "bn"
+                        ).forEach { (label, code) ->
                             FilterChip(
                                 selected = settings.appLanguage == code,
                                 onClick = { onUpdate { it.copy(appLanguage = code) } },

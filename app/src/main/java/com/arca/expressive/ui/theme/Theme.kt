@@ -1,6 +1,8 @@
 package com.arca.expressive.ui.theme
 
+import android.content.res.Configuration
 import android.os.Build
+import java.util.Locale
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -88,7 +90,20 @@ fun ArcaTheme(
         fontScale = currentDensity.fontScale * fontScaleMultiplier
     )
 
-    CompositionLocalProvider(LocalDensity provides scaledDensity) {
+    val localizedContext = if (settings.appLanguage == "SYSTEM") {
+        context
+    } else {
+        val locale = Locale.forLanguageTag(settings.appLanguage)
+        val config = Configuration(context.resources.configuration).apply {
+            setLocale(locale)
+        }
+        context.createConfigurationContext(config)
+    }
+
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalDensity provides scaledDensity
+    ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = if (settings.animationsEnabled) MotionScheme.expressive() else SnappyMotionScheme,
