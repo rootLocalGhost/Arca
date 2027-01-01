@@ -5,6 +5,15 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2027-01-01
+
+### Added
+- **Material 3 Expressive Video Player**: Redesigned `VideoPlayerScreen` using hardware-accelerated `SurfaceView` + `MediaPlayer` (`prepareAsync()`, dynamic aspect ratio), `HorizontalPager` swipe navigation across the folder's full video playlist (`BrowserViewModel.openVideoPlayer`), floating top & bottom M3 Expressive controls (scrubber slider, elapsed/remaining time, Prev / `-10s` / Play-Pause / `+10s` / Next, Mute, Loop, `0.5x`–`2x` speed cycle, auto-hide), and gestures (single tap for fullscreen chrome, double-tap left/right for `±10s` seek, vertical drag left/right for brightness & volume HUD).
+
+### Fixed
+- **Image Viewer Swipe & Zoom Gestures**: Replaced unconditional `detectTransformGestures` with a custom `awaitEachGesture` handler so `HorizontalPager` smoothly swipes left/right at `1x` zoom, disables paging only while zoomed, clamps pan offsets inside bounds, auto-resets zoom when swiping away, and adds a subtle Prev / `1 / N` / Next pill.
+- **Compose Lint Error**: Replaced `context.resources.configuration` in `ArcaTheme` with `LocalConfiguration.current` to fix `LocalContextConfigurationRead`.
+
 ## [3.0.0-hotfix] - 2026-12-31
 
 ### Fixed
