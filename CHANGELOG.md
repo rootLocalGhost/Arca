@@ -5,6 +5,14 @@ All notable changes to **Arca** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2027-01-01
+
+### Added
+- **AndroidX Media3 (`ExoPlayer`) Video Engine**: Added lightweight `media3-exoplayer` and `media3-ui` (`1.5.1`) dependencies and rebuilt `VideoPlayerScreen` around hardware-accelerated `ExoPlayer` + `TextureView` inside `HorizontalPager` for instant startup, smooth seeking, broad format support (MP4, MKV, WebM, FLV, MPEG-TS, AAC/Opus/FLAC), and `beyondViewportPageCount = 0` so only the active video decodes.
+
+### Changed
+- **Ultra-Minimal Scrim UI for Video Player & Image Viewer**: Removed bulky opaque pill/card backgrounds from both viewers in favor of subtle edge gradient scrims with crisp white controls directly over the media, keeping full gesture support (tap for fullscreen, double-tap `±10s`, left/right vertical drag for brightness & volume, swipe left/right between items, Mute, Loop, `0.5x`–`2x` speed, and clamped zoom/pan in `ImageViewerScreen`).
+
 ## [3.1.0] - 2027-01-01
 
 ### Added
