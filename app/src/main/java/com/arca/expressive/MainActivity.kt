@@ -402,15 +402,15 @@ private fun MainAppHost(
             } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
         }
         AppRoute.VIDEO_PLAYER -> {
-            val node by browserViewModel.activeViewerNode.collectAsStateWithLifecycle()
-            node?.let {
-                VideoPlayerScreen(
-                    node = it,
-                    onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
-                    onShare = { n -> browserViewModel.shareNode(n) },
-                    onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
-                )
-            } ?: browserViewModel.navigateToRoute(AppRoute.BROWSER)
+            val videos by browserViewModel.videoViewerNodes.collectAsStateWithLifecycle()
+            val startIdx by browserViewModel.videoViewerIndex.collectAsStateWithLifecycle()
+            VideoPlayerScreen(
+                videos = videos,
+                initialIndex = startIdx,
+                onOpenWith = { n -> browserViewModel.openFileWithChooser(n) },
+                onShare = { n -> browserViewModel.shareNode(n) },
+                onBack = { browserViewModel.navigateToRoute(AppRoute.BROWSER) }
+            )
         }
     }
 

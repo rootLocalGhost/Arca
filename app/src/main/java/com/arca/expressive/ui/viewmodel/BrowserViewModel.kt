@@ -176,6 +176,11 @@ class BrowserViewModel @Inject constructor(
     private val _imageViewerIndex = MutableStateFlow(0)
     val imageViewerIndex: StateFlow<Int> = _imageViewerIndex.asStateFlow()
 
+    private val _videoViewerNodes = MutableStateFlow<List<StorageNode>>(emptyList())
+    val videoViewerNodes: StateFlow<List<StorageNode>> = _videoViewerNodes.asStateFlow()
+    private val _videoViewerIndex = MutableStateFlow(0)
+    val videoViewerIndex: StateFlow<Int> = _videoViewerIndex.asStateFlow()
+
     // File Info & Hash state
     private val _hashResult = MutableStateFlow<HashResultNative?>(null)
     val hashResult: StateFlow<HashResultNative?> = _hashResult.asStateFlow()
@@ -939,8 +944,7 @@ class BrowserViewModel @Inject constructor(
         }
 
         if (node.isVideo) {
-            _activeViewerNode.value = node
-            _currentRoute.value = AppRoute.VIDEO_PLAYER
+            openVideoPlayer(node, paneIndex)
             return
         }
 
@@ -1139,6 +1143,17 @@ class BrowserViewModel @Inject constructor(
         _imageViewerNodes.value = images
         _imageViewerIndex.value = idx
         _currentRoute.value = AppRoute.IMAGE_VIEWER
+    }
+
+    fun openVideoPlayer(node: StorageNode, paneIndex: Int = _activePaneIndex.value) {
+        val pane = _panes.value.getOrNull(paneIndex)
+        val videos = pane?.items?.filter { it.isVideo && it.backend != BackendKind.ARCHIVE_VIRTUAL }
+            ?.takeIf { it.isNotEmpty() } ?: listOf(node)
+        val idx = videos.indexOfFirst { it.id == node.id }.coerceAtLeast(0)
+        _videoViewerNodes.value = videos
+        _videoViewerIndex.value = idx
+        _activeViewerNode.value = node
+        _currentRoute.value = AppRoute.VIDEO_PLAYER
     }
 
     fun openCodeEditor(node: StorageNode) {
