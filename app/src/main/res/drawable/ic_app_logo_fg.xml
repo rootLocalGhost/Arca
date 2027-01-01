@@ -6,6 +6,12 @@
     android:viewportWidth="512"
     android:viewportHeight="512">
 
+    <group
+        android:pivotX="256"
+        android:pivotY="260"
+        android:scaleX="1.12"
+        android:scaleY="1.12">
+
     <!-- Folder back -->
     <path android:pathData="M108,176 C108,153.9 125.9,136 148,136 H214 C226.4,136 238.1,141.7 245.7,151.5 L262,172 H364 C386.1,172 404,189.9 404,212 V344 C404,366.1 386.1,384 364,384 H148 C125.9,384 108,366.1 108,344 Z">
         <aapt:attr name="android:fillColor">
@@ -107,4 +113,6 @@
     <path
         android:fillColor="#0D110A"
         android:pathData="M250,280 H262 A8,8 0 0 1 270,288 V300 A8,8 0 0 1 262,308 H250 A8,8 0 0 1 242,300 V288 A8,8 0 0 1 250,280 Z" />
+
+    </group>
 </vector>
