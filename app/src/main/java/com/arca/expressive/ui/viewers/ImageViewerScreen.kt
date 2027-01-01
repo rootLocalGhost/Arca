@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -34,7 +32,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,7 +108,6 @@ fun ImageViewerScreen(
                     currentPageZoomed = scale > 1.03f
                 }
             }
-            // Reset zoom smoothly when user swipes away
             LaunchedEffect(pagerState.currentPage) {
                 if (pagerState.currentPage != page && scale != 1f) {
                     scale = 1f
@@ -135,8 +132,6 @@ fun ImageViewerScreen(
                             }
                         )
                     }
-                    // Custom gesture handler: ONLY consume single-finger drags when zoomed in!
-                    // At scale == 1f with 1 finger, HorizontalPager receives the swipe cleanly.
                     .pointerInput(node.id) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
@@ -183,151 +178,150 @@ fun ImageViewerScreen(
             }
         }
 
-        // Top Floating Pill Bar
+        // Ultra-minimal Top Gradient Scrim
         AnimatedVisibility(
             visible = showChrome,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(12.dp)
+                .fillMaxWidth()
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent)
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = currentNode.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${pagerState.currentPage + 1} / ${images.size} • ${formatBytes(currentNode.size)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.78f)
                         )
                     }
                     IconButton(onClick = { showExif = !showExif }) {
                         Icon(
                             Icons.Rounded.Info,
-                            contentDescription = "EXIF Info",
-                            tint = if (showExif) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            contentDescription = "Details",
+                            tint = if (showExif) MaterialTheme.colorScheme.primary else Color.White
                         )
                     }
                     IconButton(onClick = { onOpenWith(currentNode) }) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open With")
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open With", tint = Color.White)
                     }
                     IconButton(onClick = { onShare(currentNode) }) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share")
+                        Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White)
                     }
                 }
             }
         }
 
-        // Bottom Prev / Next / Indicator Pill (when multiple images)
+        // Ultra-minimal Bottom Scrim
         AnimatedVisibility(
-            visible = showChrome && !showExif && images.size > 1,
+            visible = showChrome && (showExif || images.size > 1),
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
+                .fillMaxWidth()
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (pagerState.currentPage > 0) {
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                            }
-                        },
-                        enabled = pagerState.currentPage > 0,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous image")
-                    }
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${images.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(
-                        onClick = {
-                            if (pagerState.currentPage < images.lastIndex) {
-                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                            }
-                        },
-                        enabled = pagerState.currentPage < images.lastIndex,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Next image")
-                    }
-                }
-            }
-        }
-
-        // Bottom EXIF Card
-        AnimatedVisibility(
-            visible = showChrome && showExif,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(16.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Image Details",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (exifSummary.isEmpty()) {
-                        Text(
-                            text = "Size: ${formatBytes(currentNode.size)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
                         )
-                    } else {
-                        exifSummary.forEach { (k, v) ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(v, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                if (showExif) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (exifSummary.isEmpty()) {
+                            Text(
+                                text = "Size: ${formatBytes(currentNode.size)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        } else {
+                            exifSummary.forEach { (k, v) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(k, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                                    Text(v, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = Color.White)
+                                }
                             }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (pagerState.currentPage > 0) {
+                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                }
+                            },
+                            enabled = pagerState.currentPage > 0,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.ChevronLeft,
+                                contentDescription = "Previous",
+                                tint = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.35f)
+                            )
+                        }
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${images.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        IconButton(
+                            onClick = {
+                                if (pagerState.currentPage < images.lastIndex) {
+                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                }
+                            },
+                            enabled = pagerState.currentPage < images.lastIndex,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = "Next",
+                                tint = if (pagerState.currentPage < images.lastIndex) Color.White else Color.White.copy(alpha = 0.35f)
+                            )
                         }
                     }
                 }

@@ -4,10 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,26 +25,23 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BrightnessHigh
-import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,12 +55,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -74,6 +72,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
 import com.arca.expressive.storage.StorageNode
 import com.arca.expressive.ui.util.formatBytes
 import kotlinx.coroutines.delay
@@ -110,28 +113,21 @@ fun VideoPlayerScreen(
     var chromeNonce by remember { mutableIntStateOf(0) }
     var isPlayingGlobal by remember { mutableStateOf(true) }
 
-    // Brightness / Volume gesture HUD
     var gestureHudLabel by remember { mutableStateOf<String?>(null) }
     var gestureHudIsBrightness by remember { mutableStateOf(false) }
     var gestureHudFraction by remember { mutableFloatStateOf(0f) }
-
-    // Double-tap seek HUD
     var seekHudText by remember { mutableStateOf<String?>(null) }
 
-    val currentNode = videos[pagerState.currentPage]
-
-    // Auto-hide chrome while playing
     LaunchedEffect(showChrome, isPlayingGlobal, chromeNonce, pagerState.currentPage) {
         if (showChrome && isPlayingGlobal) {
-            delay(3500L)
+            delay(3000L)
             showChrome = false
         }
     }
 
-    // Auto-hide seek HUD
     LaunchedEffect(seekHudText) {
         if (seekHudText != null) {
-            delay(750L)
+            delay(650L)
             seekHudText = null
         }
     }
@@ -143,12 +139,13 @@ fun VideoPlayerScreen(
     ) {
         HorizontalPager(
             state = pagerState,
+            beyondViewportPageCount = 0,
             modifier = Modifier.fillMaxSize()
         ) { page ->
             val node = videos[page]
             val isActivePage = pagerState.currentPage == page
 
-            VideoPlayerPage(
+            ExoVideoPage(
                 node = node,
                 isActivePage = isActivePage,
                 hasPrev = page > 0,
@@ -205,69 +202,63 @@ fun VideoPlayerScreen(
             )
         }
 
-        // Floating Brightness / Volume Gesture Pill
+        // Minimal Brightness / Volume HUD
         AnimatedVisibility(
             visible = gestureHudLabel != null,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.Center)
+            modifier = Modifier.align(Alignment.Center)
         ) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Black.copy(alpha = 0.78f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = if (gestureHudIsBrightness) {
-                            Icons.Rounded.BrightnessHigh
-                        } else if (gestureHudFraction <= 0.01f) {
-                            Icons.AutoMirrored.Rounded.VolumeOff
-                        } else {
-                            Icons.AutoMirrored.Rounded.VolumeUp
-                        },
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = gestureHudLabel.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
+                Icon(
+                    imageVector = if (gestureHudIsBrightness) {
+                        Icons.Rounded.BrightnessHigh
+                    } else if (gestureHudFraction <= 0.01f) {
+                        Icons.AutoMirrored.Rounded.VolumeOff
+                    } else {
+                        Icons.AutoMirrored.Rounded.VolumeUp
+                    },
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = gestureHudLabel.orEmpty(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
             }
         }
 
-        // Floating Double-Tap Seek Feedback Pill
+        // Minimal Double-Tap Seek HUD
         AnimatedVisibility(
             visible = seekHudText != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.78f)
-            ) {
-                Text(
-                    text = seekHudText.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-            }
+            Text(
+                text = seekHudText.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun VideoPlayerPage(
+private fun ExoVideoPage(
     node: StorageNode,
     isActivePage: Boolean,
     hasPrev: Boolean,
@@ -291,50 +282,78 @@ private fun VideoPlayerPage(
     val context = LocalContext.current
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    var isPrepared by remember(node.path) { mutableStateOf(false) }
+    var isBuffering by remember(node.path) { mutableStateOf(true) }
     var isPlaying by remember(node.path) { mutableStateOf(false) }
     var isMuted by remember(node.path) { mutableStateOf(false) }
     var isLooping by remember(node.path) { mutableStateOf(false) }
     var speed by remember(node.path) { mutableFloatStateOf(1.0f) }
-    var positionMs by remember(node.path) { mutableIntStateOf(0) }
-    var durationMs by remember(node.path) { mutableIntStateOf(0) }
+    var positionMs by remember(node.path) { mutableLongStateOf(0L) }
+    var durationMs by remember(node.path) { mutableLongStateOf(0L) }
     var videoAspect by remember(node.path) { mutableFloatStateOf(16f / 9f) }
     var errorMsg by remember(node.path) { mutableStateOf<String?>(null) }
 
-    var playerRef by remember(node.path) { mutableStateOf<MediaPlayer?>(null) }
-    var surfaceReady by remember(node.path) { mutableStateOf(false) }
+    val exoPlayer = remember(node.path) {
+        val uri = node.safUri ?: Uri.fromFile(File(node.path))
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(uri))
+            playWhenReady = isActivePage
+            prepare()
+        }
+    }
 
-    // Poll playback position
-    LaunchedEffect(isPlaying, isPrepared, isActivePage) {
-        while (isPlaying && isPrepared && isActivePage) {
-            playerRef?.let { mp ->
-                runCatching { positionMs = mp.currentPosition }
+    // Listen to ExoPlayer events cleanly
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                }
+                if (playbackState == Player.STATE_ENDED && !isLooping) {
+                    isPlaying = false
+                    onPlayingChanged(false)
+                }
             }
-            delay(250L)
-        }
-    }
 
-    // Pause automatically when user swipes to another video
-    LaunchedEffect(isActivePage) {
-        val mp = playerRef ?: return@LaunchedEffect
-        if (!isActivePage && isPlaying) {
-            runCatching { mp.pause() }
-            isPlaying = false
-            onPlayingChanged(false)
-        } else if (isActivePage && isPrepared && !isPlaying) {
-            runCatching { mp.start() }
-            isPlaying = true
-            onPlayingChanged(true)
-        }
-    }
+            override fun onIsPlayingChanged(playing: Boolean) {
+                isPlaying = playing
+                onPlayingChanged(playing)
+            }
 
-    DisposableEffect(node.path) {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) /
+                        videoSize.height.toFloat()
+                    videoAspect = ratio.coerceIn(0.4f, 3.0f)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                errorMsg = error.localizedMessage ?: "Unsupported video format"
+                isBuffering = false
+                isPlaying = false
+                onPlayingChanged(false)
+            }
+        }
+        exoPlayer.addListener(listener)
         onDispose {
-            playerRef?.let { mp ->
-                runCatching { mp.stop() }
-                runCatching { mp.release() }
-            }
-            playerRef = null
+            exoPlayer.removeListener(listener)
+            exoPlayer.clearVideoSurface()
+            exoPlayer.release()
+        }
+    }
+
+    // Sync active page playback
+    LaunchedEffect(isActivePage) {
+        exoPlayer.playWhenReady = isActivePage
+    }
+
+    // Poll playback position smoothly
+    LaunchedEffect(isPlaying, isActivePage) {
+        while (isPlaying && isActivePage) {
+            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            delay(200L)
         }
     }
 
@@ -343,17 +362,16 @@ private fun VideoPlayerPage(
             .fillMaxSize()
             .background(Color.Black)
             .onSizeChanged { containerSize = it }
-            .pointerInput(node.id, isPrepared, durationMs) {
+            .pointerInput(node.id, durationMs) {
                 detectTapGestures(
                     onTap = { onToggleChrome() },
                     onDoubleTap = { offset ->
-                        val mp = playerRef
-                        if (isPrepared && mp != null && durationMs > 0) {
+                        if (durationMs > 0L) {
                             val isRight = offset.x > containerSize.width / 2f
-                            val delta = if (isRight) 10_000 else -10_000
-                            val target = (positionMs + delta).coerceIn(0, durationMs)
+                            val delta = if (isRight) 10_000L else -10_000L
+                            val target = (exoPlayer.currentPosition + delta).coerceIn(0L, durationMs)
                             positionMs = target
-                            runCatching { mp.seekTo(target) }
+                            exoPlayer.seekTo(target)
                             onSeekFeedback(if (isRight) "+10s" else "-10s")
                         }
                     }
@@ -373,312 +391,265 @@ private fun VideoPlayerPage(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Hardware-accelerated SurfaceView video output
+        // Pure TextureView bound directly to ExoPlayer (instant, zero hole-punching in HorizontalPager!)
         AndroidView(
             factory = { ctx ->
-                SurfaceView(ctx).apply {
-                    holder.addCallback(object : SurfaceHolder.Callback {
-                        override fun surfaceCreated(sh: SurfaceHolder) {
-                            surfaceReady = true
-                            val existing = playerRef
-                            if (existing != null) {
-                                runCatching { existing.setDisplay(sh) }
-                                return
-                            }
-                            val mp = MediaPlayer().apply {
-                                setDisplay(sh)
-                                setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-                                setOnVideoSizeChangedListener { _, w, h ->
-                                    if (w > 0 && h > 0) {
-                                        videoAspect = (w.toFloat() / h.toFloat()).coerceIn(0.4f, 3.0f)
-                                    }
-                                }
-                                setOnPreparedListener { prepared ->
-                                    isPrepared = true
-                                    durationMs = prepared.duration.coerceAtLeast(0)
-                                    if (isActivePage) {
-                                        runCatching { prepared.start() }
-                                        isPlaying = true
-                                        onPlayingChanged(true)
-                                    }
-                                }
-                                setOnCompletionListener {
-                                    if (!it.isLooping) {
-                                        isPlaying = false
-                                        onPlayingChanged(false)
-                                        positionMs = durationMs
-                                    }
-                                }
-                                setOnErrorListener { _, _, _ ->
-                                    errorMsg = "Unable to play this video format. Try Open With."
-                                    isPlaying = false
-                                    isPrepared = false
-                                    onPlayingChanged(false)
-                                    true
-                                }
-                                runCatching {
-                                    setDataSource(context, node.safUri ?: Uri.fromFile(File(node.path)))
-                                    prepareAsync()
-                                }.onFailure {
-                                    errorMsg = it.message ?: "Unable to open video"
-                                }
-                            }
-                            playerRef = mp
-                        }
-
-                        override fun surfaceChanged(sh: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-
-                        override fun surfaceDestroyed(sh: SurfaceHolder) {
-                            surfaceReady = false
-                            playerRef?.let { runCatching { it.setDisplay(null) } }
-                        }
-                    })
+                TextureView(ctx).also { tv ->
+                    exoPlayer.setVideoTextureView(tv)
                 }
+            },
+            update = { tv ->
+                exoPlayer.setVideoTextureView(tv)
+            },
+            onRelease = { tv ->
+                exoPlayer.clearVideoTextureView(tv)
             },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(videoAspect)
         )
 
-        if (!isPrepared && errorMsg == null) {
-            ContainedLoadingIndicator(modifier = Modifier.size(44.dp))
+        if (isBuffering && errorMsg == null) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(40.dp)
+            )
         }
 
         errorMsg?.let { err ->
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(24.dp)
             ) {
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-                )
+                Text(err, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Surface(
+                    onClick = onOpenWith,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary
+                ) {
+                    Text(
+                        text = "Open With",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
 
-        // Floating M3 Expressive Top Pill Bar
+        // Ultra-minimal Top Gradient Scrim + Controls
         AnimatedVisibility(
             visible = showChrome,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(12.dp)
+                .fillMaxWidth()
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                        )
+                    )
+                    .statusBarsPadding()
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = node.name,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${pageIndex + 1} / $totalCount • ${formatBytes(node.size)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.78f)
                         )
                     }
                     IconButton(onClick = onOpenWith) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open with")
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open with", tint = Color.White)
                     }
                     IconButton(onClick = onShare) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share")
+                        Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White)
                     }
                 }
             }
         }
 
-        // Floating M3 Expressive Bottom Playback Controls
+        // Ultra-minimal Bottom Gradient Scrim + Slim Controls
         AnimatedVisibility(
             visible = showChrome,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .fillMaxWidth()
         ) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))
+                        )
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Scrubber & time
+                    Text(
+                        text = formatVideoMs(positionMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White
+                    )
                     Slider(
-                        value = if (durationMs > 0) positionMs.toFloat() / durationMs.toFloat() else 0f,
+                        value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
                         onValueChange = { frac ->
                             onUserInteraction()
-                            if (isPrepared && durationMs > 0) {
-                                val target = (frac * durationMs).toInt().coerceIn(0, durationMs)
+                            if (durationMs > 0L) {
+                                val target = (frac * durationMs).toLong().coerceIn(0L, durationMs)
                                 positionMs = target
-                                runCatching { playerRef?.seekTo(target) }
+                                exoPlayer.seekTo(target)
                             }
                         },
-                        enabled = isPrepared && durationMs > 0,
+                        enabled = durationMs > 0L,
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.35f)
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.weight(1f)
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Text(
+                        text = formatVideoMs(durationMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            onUserInteraction()
+                            isMuted = !isMuted
+                            exoPlayer.volume = if (isMuted) 0f else 1f
+                        },
+                        modifier = Modifier.size(38.dp)
                     ) {
-                        Text(formatVideoMs(positionMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("-${formatVideoMs((durationMs - positionMs).coerceAtLeast(0))}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "Mute",
+                            tint = if (isMuted) MaterialTheme.colorScheme.error else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
 
-                    // Main transport controls
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         IconButton(
                             onClick = { onUserInteraction(); onPrevVideo() },
-                            enabled = hasPrev
+                            enabled = hasPrev,
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous video")
+                            Icon(
+                                Icons.Rounded.SkipPrevious,
+                                contentDescription = "Previous",
+                                tint = if (hasPrev) Color.White else Color.White.copy(alpha = 0.35f)
+                            )
                         }
                         IconButton(
                             onClick = {
                                 onUserInteraction()
-                                val target = (positionMs - 10_000).coerceAtLeast(0)
-                                positionMs = target
-                                runCatching { playerRef?.seekTo(target) }
-                                onSeekFeedback("-10s")
-                            },
-                            enabled = isPrepared
-                        ) {
-                            Icon(Icons.Rounded.Replay10, contentDescription = "Back 10s")
-                        }
-                        FilledIconButton(
-                            onClick = {
-                                onUserInteraction()
-                                val mp = playerRef ?: return@FilledIconButton
-                                if (!isPrepared) return@FilledIconButton
-                                runCatching {
-                                    if (isPlaying) {
-                                        mp.pause()
-                                        isPlaying = false
-                                    } else {
-                                        mp.start()
-                                        isPlaying = true
+                                if (exoPlayer.isPlaying) {
+                                    exoPlayer.pause()
+                                } else {
+                                    if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                                        exoPlayer.seekTo(0L)
                                     }
-                                    onPlayingChanged(isPlaying)
+                                    exoPlayer.play()
                                 }
                             },
-                            shape = CircleShape,
-                            modifier = Modifier.size(56.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
                                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                modifier = Modifier.size(30.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(32.dp)
                             )
-                        }
-                        IconButton(
-                            onClick = {
-                                onUserInteraction()
-                                val target = (positionMs + 10_000).coerceAtMost(durationMs)
-                                positionMs = target
-                                runCatching { playerRef?.seekTo(target) }
-                                onSeekFeedback("+10s")
-                            },
-                            enabled = isPrepared
-                        ) {
-                            Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10s")
                         }
                         IconButton(
                             onClick = { onUserInteraction(); onNextVideo() },
-                            enabled = hasNext
+                            enabled = hasNext,
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next video")
+                            Icon(
+                                Icons.Rounded.SkipNext,
+                                contentDescription = "Next",
+                                tint = if (hasNext) Color.White else Color.White.copy(alpha = 0.35f)
+                            )
                         }
                     }
 
-                    // Secondary utility row: Mute, Loop, Speed
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = {
-                                onUserInteraction()
-                                isMuted = !isMuted
-                                val vol = if (isMuted) 0f else 1f
-                                runCatching { playerRef?.setVolume(vol, vol) }
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = "Mute",
-                                tint = if (isMuted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
                                 onUserInteraction()
                                 isLooping = !isLooping
-                                runCatching { playerRef?.isLooping = isLooping }
+                                exoPlayer.repeatMode = if (isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
                             },
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Repeat,
                                 contentDescription = "Loop",
-                                tint = if (isLooping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                tint = if (isLooping) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(19.dp)
                             )
                         }
+                        Spacer(Modifier.width(2.dp))
                         Surface(
                             onClick = {
                                 onUserInteraction()
-                                if (!isPrepared) return@Surface
                                 val idx = VIDEO_SPEEDS.indexOf(speed)
                                 val next = VIDEO_SPEEDS[(idx + 1) % VIDEO_SPEEDS.size]
                                 speed = next
-                                runCatching {
-                                    playerRef?.let { it.playbackParams = it.playbackParams.setSpeed(next) }
-                                }
+                                exoPlayer.setPlaybackSpeed(next)
                             },
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            color = Color.Transparent
                         ) {
                             Text(
                                 text = if (speed == 1.0f) "1x" else "${speed}x",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                color = if (speed != 1.0f) MaterialTheme.colorScheme.primary else Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -688,12 +659,12 @@ private fun VideoPlayerPage(
     }
 }
 
-private fun formatVideoMs(ms: Int): String {
-    val totalSec = (ms / 1000).coerceAtLeast(0)
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+private fun formatVideoMs(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

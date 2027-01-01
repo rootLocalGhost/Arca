@@ -240,6 +240,9 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
 
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 
